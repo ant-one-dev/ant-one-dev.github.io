@@ -187,6 +187,19 @@ export const featured = [
 // status: 'wip' for projects not published yet.
 export const projects = [
   {
+    title: 'PDF Sync',
+    year: '2026',
+    cats: ['software'],
+    img: 'assets/projects/pdf-sync.gif?v=20261116',
+    imgBg: '#080c13',
+    desc: L(
+      'Deux applis Android (présentateur et participants) qui affichent le même PDF en temps réel sur un réseau Wi-Fi Direct privé, sans routeur. Réponse à un cahier des charges : authentification sécurisée sans code à chaque séance, avec mot de passe réseau chiffré par l’Android Keystore et validation de chaque tablette par le présentateur.',
+      'Two Android apps (presenter and audience) that show the same PDF in real time over a private Wi-Fi Direct network, no router needed. Built to a brief: secure authentication with no code to type at each session, using a network password encrypted with the Android Keystore and approval of each tablet by the presenter.',
+    ),
+    tags: ['Kotlin', 'Android', 'Wi-Fi Direct', 'TCP sockets', 'Android Keystore'],
+    repo: 'https://github.com/ant-one-dev/pdf-sync',
+  },
+  {
     title: 'AutomateDFA Manager',
     year: '2025',
     cats: ['software'],
