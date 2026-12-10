@@ -18,10 +18,37 @@ export const profile = {
 };
 
 // Featured projects get a large interactive visual.
-// visual: 'robot' | 'fpga' | 'automata' | 'nn' | 'audio' | 'video' (plays `video`, shows `poster` before)
+// visual: 'robot' | 'fpga' | 'automata' | 'nn' | 'source' | 'audio' | 'video' (plays `video`, shows `poster` before)
 // gif: shows this animation instead of a generated visual
 // cats: categories used by the project filters.
 export const featured = [
+  {
+    id: 'vigibot',
+    title: 'Vigibot',
+    subtitle: L('Robot autonome d’inspection industrielle', 'Autonomous industrial inspection robot'),
+    year: '2026',
+    visual: 'robot',
+    cats: ['embedded', 'ai'],
+    summary: L(
+      'Robot sur Raspberry Pi 4 (kit Adeept PiCar-B2) conçu pour inspecter des sites industriels. Il traverse seul quatre zones : ligne infrarouge, obstacles, ligne rouge suivie à la caméra et labyrinthe guidé par des flèches. Nous avons forké le code du kit et l’avons largement réécrit en comportements modulaires et multithreadés.',
+      'A Raspberry Pi 4 robot (Adeept PiCar-B2 kit) built to inspect industrial sites. It crosses four zones on its own: infrared line, obstacles, camera-tracked red line and an arrow-guided labyrinth. We forked the kit’s code and largely rewrote it around modular, multithreaded behaviours.',
+    ),
+    bullets: L([
+      ['Suivi de ligne infrarouge', 'Réflectométrie IR sur une ligne noire, boucle de contrôle multithreadée et signalisation sonore au buzzer.'],
+      ['Évitement d’obstacles', 'Mesure de distance continue aux ultrasons et manœuvres de contournement, en version multithreadée pour plus de réactivité.'],
+      ['Suivi de ligne caméra', 'Segmentation HSV d’une ligne rouge dans deux régions d’intérêt. Le braquage combine position latérale et direction (65/35), avec lissage exponentiel, zone morte, anticipation des virages serrés et vitesse adaptative.'],
+      ['Labyrinthe & vision', 'Reconnaissance de flèches à la caméra pour choisir la direction à chaque intersection, et détection d’objets en temps réel avec YOLO dans la dernière version.'],
+      ['Machine à états & interface web', 'Transitions entre zones avec séquences de calibration matérielle, et serveur Flask embarqué (hotspot Wi-Fi) : flux vidéo en direct, démarrage/arrêt, choix de la zone et télémétrie.'],
+    ], [
+      ['Infrared line-following', 'IR reflectance sensing on a black line, a multithreaded control loop and buzzer signalling.'],
+      ['Obstacle avoidance', 'Continuous ultrasonic ranging and avoidance manoeuvres, with a multithreaded version for faster reactions.'],
+      ['Camera line-following', 'HSV segmentation of a red line in two regions of interest. The steering mixes lateral position and line direction (65/35), with exponential smoothing, a dead zone, early detection of sharp turns and adaptive speed.'],
+      ['Labyrinth & vision', 'Camera recognition of arrows to pick a direction at each intersection, plus real-time object detection with YOLO in the latest version.'],
+      ['State machine & web interface', 'Zone transitions with hardware calibration sequences, and an on-board Flask server (Wi-Fi hotspot): live video feed, start/stop, zone selection and telemetry.'],
+    ]),
+    tags: ['Python', 'OpenCV', 'YOLO', 'Flask', 'Raspberry Pi 4', 'Picamera2', 'Multithreading', 'I²C (PCA9685)', 'IR & ultrasonic'],
+    repo: 'https://github.com/Sowker/Vigibot',
+  },
   {
     id: 'octomap',
     title: 'OctoMap Drone Explorer',
@@ -52,33 +79,6 @@ export const featured = [
     repo: 'https://github.com/ant-one-dev/octomap-drone-explorer',
   },
   {
-    id: 'vigibot',
-    title: 'Vigibot',
-    subtitle: L('Robot autonome d’inspection industrielle', 'Autonomous industrial inspection robot'),
-    year: '2026',
-    visual: 'robot',
-    cats: ['embedded', 'ai'],
-    summary: L(
-      'Robot sur Raspberry Pi 4 (kit Adeept PiCar-B2) conçu pour inspecter des sites industriels. Il traverse seul quatre zones : ligne infrarouge, obstacles, ligne rouge suivie à la caméra et labyrinthe guidé par des flèches. Nous avons forké le code du kit et l’avons largement réécrit en comportements modulaires et multithreadés.',
-      'A Raspberry Pi 4 robot (Adeept PiCar-B2 kit) built to inspect industrial sites. It crosses four zones on its own: infrared line, obstacles, camera-tracked red line and an arrow-guided labyrinth. We forked the kit’s code and largely rewrote it around modular, multithreaded behaviours.',
-    ),
-    bullets: L([
-      ['Suivi de ligne infrarouge', 'Réflectométrie IR sur une ligne noire, boucle de contrôle multithreadée et signalisation sonore au buzzer.'],
-      ['Évitement d’obstacles', 'Mesure de distance continue aux ultrasons et manœuvres de contournement, en version multithreadée pour plus de réactivité.'],
-      ['Suivi de ligne caméra', 'Segmentation HSV d’une ligne rouge dans deux régions d’intérêt. Le braquage combine position latérale et direction (65/35), avec lissage exponentiel, zone morte, anticipation des virages serrés et vitesse adaptative.'],
-      ['Labyrinthe & vision', 'Reconnaissance de flèches à la caméra pour choisir la direction à chaque intersection, et détection d’objets en temps réel avec YOLO dans la dernière version.'],
-      ['Machine à états & interface web', 'Transitions entre zones avec séquences de calibration matérielle, et serveur Flask embarqué (hotspot Wi-Fi) : flux vidéo en direct, démarrage/arrêt, choix de la zone et télémétrie.'],
-    ], [
-      ['Infrared line-following', 'IR reflectance sensing on a black line, a multithreaded control loop and buzzer signalling.'],
-      ['Obstacle avoidance', 'Continuous ultrasonic ranging and avoidance manoeuvres, with a multithreaded version for faster reactions.'],
-      ['Camera line-following', 'HSV segmentation of a red line in two regions of interest. The steering mixes lateral position and line direction (65/35), with exponential smoothing, a dead zone, early detection of sharp turns and adaptive speed.'],
-      ['Labyrinth & vision', 'Camera recognition of arrows to pick a direction at each intersection, plus real-time object detection with YOLO in the latest version.'],
-      ['State machine & web interface', 'Zone transitions with hardware calibration sequences, and an on-board Flask server (Wi-Fi hotspot): live video feed, start/stop, zone selection and telemetry.'],
-    ]),
-    tags: ['Python', 'OpenCV', 'YOLO', 'Flask', 'Raspberry Pi 4', 'Picamera2', 'Multithreading', 'I²C (PCA9685)', 'IR & ultrasonic'],
-    repo: 'https://github.com/Sowker/Vigibot',
-  },
-  {
     id: 'fpga-reflex',
     title: L('Jeu de réflexes sur FPGA', 'Reflex Game on FPGA'),
     subtitle: L('Architecture matérielle synchrone sur Digilent Arty A7', 'Synchronous hardware design on a Digilent Arty A7'),
@@ -102,27 +102,31 @@ export const featured = [
     repo: null, // TODO: push the VHDL sources to VHDL2_project and link it here
   },
   {
-    id: 'plant-disease',
-    title: L('Détection de maladies des plantes', 'Plant Disease Detector'),
-    subtitle: L('Diagnostic de feuilles par deep learning, servi en application web', 'Deep-learning leaf diagnosis, served as a web app'),
-    year: '2025',
-    visual: 'nn',
-    cats: ['ai', 'software'],
+    id: 'source-search',
+    title: L('Robot de recherche de source de pollution', 'Pollution Source-Seeking Robot'),
+    subtitle: L('Retrouver la source d’un polluant avec un seul capteur', 'Finding the source of a pollutant with a single sensor'),
+    year: '2026',
+    visual: 'source',
+    cats: ['embedded', 'ai'],
     summary: L(
-      'Un classifieur qui reconnaît les maladies des plantes à partir d’une photo de feuille, entraîné sur le jeu de données PlantVillage, avec des outils d’explicabilité et une application web conteneurisée.',
-      'A classifier that recognises plant diseases from a photo of a leaf, trained on the PlantVillage dataset, with explainability tools and a containerised web app.',
+      'Un robot mobile ne mesure la pollution qu’à l’endroit où il se trouve, sur une carte de 50 m × 50 m qui contient jusqu’à trois sources. Il doit retrouver la source principale en roulant le moins possible (mission 1), puis donner la forme du nuage (mission 2). J’ai construit l’algorithme étape par étape au fil des trois difficultés, puis je l’ai testé sur 75 000 scénarios aléatoires et comparé à des méthodes plus simples.',
+      'A mobile robot can only measure pollution where it stands, on a 50 m × 50 m map with up to three sources. It must find the main source while driving as little as possible (mission 1), then give the shape of the cloud (mission 2). I built the algorithm step by step across the three difficulty levels, then tested it on 75,000 random scenarios and compared it with simpler methods.',
     ),
     bullets: L([
-      ['Modèle', 'Réseau convolutif sur mesure (TensorFlow/Keras, entrée 256×256, augmentation et pondération des classes) atteignant environ 98 % de précision sur le jeu de test. Des modèles de référence random forest et KNN tournent sur des features MobileNetV2.'],
-      ['Explicabilité', 'Des cartes Grad-CAM, LIME et SHAP montrent quelles zones de la feuille influencent chaque prédiction.'],
-      ['Déploiement', 'Service FastAPI (/predict, /models) où l’on choisit un modèle et envoie une photo, avec un front web. Toute la stack tourne avec Docker Compose.'],
+      ['Montée de gradient', 'Après une petite manœuvre en L, un plan ajusté par moindres carrés sur les 20 dernières mesures donne la pente. Le robot la suit en zigzaguant pour garder des mesures non alignées, et ralentit près du sommet.'],
+      ['Sommet par modèle quadratique', 'Un modèle de degré 2 ajusté autour du point d’arrêt donne la position exacte du sommet : erreur médiane de 10 cm, contre 46 cm avec la montée seule.'],
+      ['Spirale anti-piège', 'Le robot tourne en spirale autour du premier sommet et compare chaque mesure au modèle des sources connues. Un écart trop grand signale une autre source : il relance une montée, puis revient au meilleur sommet.'],
+      ['Résultats', 'Sur 25 000 scénarios par difficulté, la source principale est trouvée à moins de 1 m dans 100 %, 99,3 % et 98,0 % des cas, contre 54,5 % avec la montée seule en difficulté 3, pour 188 à 284 m parcourus.'],
+      ['Forme du nuage', 'Chaque sommet donne une ellipse par niveau de pollution, et le nuage est leur union. IoU médiane de 1,00 au niveau 250, moyenne de 0,95 en difficulté 3.'],
     ], [
-      ['Model', 'Custom convolutional network (TensorFlow/Keras, 256×256 input, augmentation and class weighting) reaching about 98% accuracy on the held-out split. Random-forest and KNN baselines run on MobileNetV2 features.'],
-      ['Explainability', 'Grad-CAM, LIME and SHAP overlays show which parts of the leaf drive each prediction.'],
-      ['Deployment', 'FastAPI service (/predict, /models) where users pick a model and upload a photo, with a web front end. The whole stack runs with Docker Compose.'],
+      ['Gradient ascent', 'After a short L-shaped manoeuvre, a least-squares plane fitted on the last 20 measurements gives the slope. The robot follows it in a zigzag to keep its measurements non-aligned, and slows down near the peak.'],
+      ['Peak from a quadratic model', 'A degree-2 model fitted around the stopping point gives the exact peak position: 10 cm median error, against 46 cm with the ascent alone.'],
+      ['Anti-trap spiral', 'The robot spirals around the first peak and compares each measurement with the model of the known sources. A large gap reveals another source: it starts a new ascent, then goes back to the best peak.'],
+      ['Results', 'Over 25,000 scenarios per level, the main source is found within 1 m in 100%, 99.3% and 98.0% of cases, against 54.5% with the ascent alone at level 3, for 188 to 284 m driven.'],
+      ['Cloud shape', 'Each peak gives one ellipse per pollution level, and the cloud is their union. Median IoU of 1.00 at level 250, mean of 0.95 at level 3.'],
     ]),
-    tags: ['Python', 'TensorFlow / Keras', 'scikit-learn', 'FastAPI', 'Docker', 'Grad-CAM · LIME · SHAP'],
-    repo: 'https://github.com/Vectra777/ML-Project',
+    tags: ['Python', 'NumPy', 'SciPy', 'Least squares', 'Gradient ascent', 'P controller', 'Monte Carlo', 'Matplotlib'],
+    repo: null, // private repo: ant-one-dev/projet-robotique-recherche-source
   },
   {
     id: 'esp32-audiofx',
@@ -247,6 +251,18 @@ export const projects = [
     ),
     tags: ['Python', 'OpenCV', 'NumPy', 'Signal processing', 'PyQt6'],
     repo: null,
+  },
+  {
+    title: L('Détection de maladies des plantes', 'Plant Disease Detector'),
+    year: '2025',
+    cats: ['ai', 'software'],
+    art: 'nn',
+    desc: L(
+      'Classifieur de maladies des plantes à partir d’une photo de feuille (PlantVillage) : CNN TensorFlow/Keras sur mesure à ~98 % de précision, comparé à des random forest et KNN sur features MobileNetV2, cartes Grad-CAM, LIME et SHAP, et API FastAPI avec front web sous Docker Compose.',
+      'Plant disease classifier from a photo of a leaf (PlantVillage): a custom TensorFlow/Keras CNN at ~98% accuracy, compared with random-forest and KNN baselines on MobileNetV2 features, Grad-CAM, LIME and SHAP overlays, and a FastAPI service with a web front end under Docker Compose.',
+    ),
+    tags: ['Python', 'TensorFlow / Keras', 'scikit-learn', 'FastAPI', 'Docker', 'Grad-CAM · LIME · SHAP'],
+    repo: 'https://github.com/Vectra777/ML-Project',
   },
   {
     title: 'Eye-Touch',

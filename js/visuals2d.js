@@ -430,3 +430,293 @@ export function initMarauder(canvas) {
     }
   });
 }
+
+/* ═════════════════════ Pollution source search ═════════════════════
+   Replays real runs of the robot (exported from the Python simulation):
+   the field is only revealed where the robot has measured, summits pop up
+   when the quadratic model finds them, and the estimated cloud (mission 2)
+   is drawn at the end. */
+const SRC_MODE_COL = ['#8b7bff', '#3ee6ff', '#ffd166', '#ff5c8a', '#4ade80'];
+const SRC_LEVEL_COL = { 200: '#3ee6ff', 250: '#8b7bff', 300: '#ff5c8a' };
+const SRC_SPEED = 14;          // simulated seconds per real second
+const SRC_REVEAL_R = 4.5;      // radius (m) revealed around each measurement
+
+function srcField(sc) {
+  // same formula as Potential.value: 310 + log10(Σ w·N(μ, Σ)), floored at -10
+  const g = sc.sources.map(({ mu, cov, w }) => {
+    const [[a, b], [, d]] = cov, det = a * d - b * b;
+    return { mu, ia: d / det, ib: -b / det, id: a / det, k: w / (2 * Math.PI * Math.sqrt(det)) };
+  });
+  return (x, y) => {
+    let s = 0;
+    for (const q of g) {
+      const dx = x - q.mu[0], dy = y - q.mu[1];
+      s += q.k * Math.exp(-0.5 * (q.ia * dx * dx + 2 * q.ib * dx * dy + q.id * dy * dy));
+    }
+    return s > 0 ? Math.max(310 + Math.log10(s), -10) : -10;
+  };
+}
+
+// dark navy → teal → cyan → near white, with thin isolines every 25 units
+function srcColor(v) {
+  const u = Math.min(1, Math.max(0, (v + 10) / 325)) ** 2.2;
+  const stops = [[0, [7, 11, 18]], [0.25, [10, 34, 52]], [0.55, [14, 84, 112]], [0.85, [40, 180, 220]], [1, [205, 248, 255]]];
+  let i = 1;
+  while (i < stops.length - 1 && u > stops[i][0]) i++;
+  const [u0, c0] = stops[i - 1], [u1, c1] = stops[i];
+  const k = (u - u0) / (u1 - u0);
+  let c = c0.map((x, j) => x + (c1[j] - x) * k);
+  if (v > -10) {
+    const f = Math.abs(((v / 25) % 1 + 1) % 1 - 0.5) * 2;   // 1 on an isoline
+    const line = Math.max(0, (f - 0.9) / 0.1) * 0.55;
+    c = c.map((x) => x + (255 - x) * line * 0.35);
+  }
+  return c;
+}
+
+export function initSource(canvas, onState) {
+  let W = 0, H = 0, data = null;
+  let geo = null;                      // { s (px per m), ox, oy }
+  let field = null, fog = null, fogCtx = null;
+  let sc = 0, simT = 0, phase = 'play', phaseT = 0, cut = 0, lastHud = -1;
+  const ctx = fitCanvas(canvas, (w, h) => { W = w; H = h; layout(); });
+  const px = (x) => geo.ox + (x + 25) * geo.s;
+  const py = (y) => geo.oy + (25 - y) * geo.s;
+
+  function layout() {
+    if (!W || !data) return;
+    const top = 46, pad = 14;
+    const s = Math.min((H - top - pad) / 50, (W - 2 * pad) / 50);
+    geo = { s, ox: Math.max(pad, (W - 50 * s) * 0.18), oy: top + (H - top - pad - 50 * s) / 2 };
+    buildField();
+    resetFog();
+  }
+
+  // the field covers the whole canvas (it is just -10 outside the map)
+  function buildField() {
+    const f = srcField(data[sc]);
+    const R = 2, cw = Math.ceil(W / R), ch = Math.ceil(H / R);
+    field = document.createElement('canvas');
+    field.width = cw; field.height = ch;
+    const fc = field.getContext('2d');
+    const img = fc.createImageData(cw, ch);
+    for (let j = 0; j < ch; j++) {
+      for (let i = 0; i < cw; i++) {
+        const x = (i * R - geo.ox) / geo.s - 25, y = 25 - (j * R - geo.oy) / geo.s;
+        const c = srcColor(f(x, y));
+        const o = (j * cw + i) * 4;
+        img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
+      }
+    }
+    fc.putImageData(img, 0, 0);
+  }
+
+  function resetFog() {
+    fog = document.createElement('canvas');
+    fog.width = Math.ceil(W); fog.height = Math.ceil(H);
+    fogCtx = fog.getContext('2d');
+    fogCtx.fillStyle = 'rgba(6, 9, 15, 0.8)';
+    fogCtx.fillRect(0, 0, fog.width, fog.height);
+    cut = 0;
+    reveal(Math.floor(simT / data[sc].dt));
+  }
+
+  function reveal(upTo) {
+    const tr = data[sc].traj, r = SRC_REVEAL_R * geo.s;
+    fogCtx.globalCompositeOperation = 'destination-out';
+    for (; cut <= Math.min(upTo, tr.length - 1); cut++) {
+      const x = px(tr[cut][0]), y = py(tr[cut][1]);
+      const gr = fogCtx.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, 'rgba(0,0,0,0.22)');
+      gr.addColorStop(0.5, 'rgba(0,0,0,0.12)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      fogCtx.fillStyle = gr;
+      fogCtx.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+    fogCtx.globalCompositeOperation = 'source-over';
+  }
+
+  function nextScenario() {
+    sc = (sc + 1) % data.length; simT = 0; phase = 'play'; phaseT = 0;
+    buildField(); resetFog();
+  }
+
+  const MODES = () => (isFr()
+    ? ['manœuvre en L', 'montée de gradient', 'spirale', 'vers la source', 'source trouvée']
+    : ['L manoeuvre', 'gradient ascent', 'spiral', 'to the source', 'source found']);
+
+  function draw(t) {
+    const d = data[sc], tr = d.traj, n = tr.length;
+    const k = Math.min(n - 1, Math.floor(simT / d.dt));
+    const done = phase !== 'play';
+    ctx.clearRect(0, 0, W, H);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(field, 0, 0, W, H);
+
+    // fog, fading away once the mission is over
+    const fogA = phase === 'play' ? 1 : Math.max(0, 1 - phaseT / 1.2);
+    if (fogA > 0) { ctx.globalAlpha = fogA; ctx.drawImage(fog, 0, 0, W, H); ctx.globalAlpha = 1; }
+
+    // map frame + grid every 10 m
+    ctx.save();
+    ctx.strokeStyle = 'rgba(148, 180, 220, 0.07)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let m = -20; m <= 20; m += 10) {
+      ctx.moveTo(px(m), py(25)); ctx.lineTo(px(m), py(-25));
+      ctx.moveTo(px(-25), py(m)); ctx.lineTo(px(25), py(m));
+    }
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(148, 180, 220, 0.25)'; ctx.setLineDash([4, 5]);
+    ctx.strokeRect(px(-25), py(25), 50 * geo.s, 50 * geo.s);
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(134, 146, 166, 0.8)'; ctx.font = '500 10px "JetBrains Mono", monospace';
+    ctx.fillText('50 m × 50 m', px(-25) + 6, py(-25) - 7);
+    ctx.restore();
+
+    // estimated cloud (mission 2), drawn level by level after the mission
+    if (done) {
+      const lv = d.contours;
+      lv.forEach((c, i) => {
+        const p = Math.min(1, Math.max(0, (phaseT - 0.6 - i * 0.7) / 0.9));
+        if (p <= 0) return;
+        ctx.save();
+        ctx.strokeStyle = SRC_LEVEL_COL[c.level] || '#fff';
+        ctx.lineWidth = 2; ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 10;
+        ctx.globalAlpha = p;
+        for (const path of c.paths) {
+          const m = Math.max(2, Math.ceil(path.length * p));
+          ctx.beginPath();
+          path.slice(0, m).forEach(([x, y], j) => (j ? ctx.lineTo(px(x), py(y)) : ctx.moveTo(px(x), py(y))));
+          ctx.stroke();
+        }
+        ctx.restore();
+      });
+      // legend
+      ctx.save();
+      ctx.font = '500 10px "JetBrains Mono", monospace';
+      lv.forEach((c, i) => {
+        const a = Math.min(1, Math.max(0, (phaseT - 0.6 - i * 0.7) / 0.5));
+        ctx.globalAlpha = a;
+        const x = px(25) + 12, y = py(25) + 8 + i * 18;
+        ctx.fillStyle = SRC_LEVEL_COL[c.level]; ctx.fillRect(x, y, 14, 3);
+        ctx.fillStyle = '#b3bdcc'; ctx.fillText(`${isFr() ? 'nuage' : 'cloud'} ${c.level}`, x + 20, y + 5);
+      });
+      ctx.restore();
+    }
+
+    // trail, coloured by mode, recent part brighter
+    ctx.save();
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const recent = Math.max(0, k - 80);
+    for (let pass = 0; pass < 2; pass++) {
+      const from = pass ? recent : 0, to = pass ? k : recent;
+      if (to - from < 1) continue;
+      ctx.lineWidth = pass ? 2.2 : 1.4;
+      ctx.globalAlpha = pass ? 1 : done ? 0.55 : 0.4;
+      ctx.shadowBlur = pass ? 12 : 0;
+      let i = from;
+      while (i < to) {
+        const mode = tr[i + 1][4];
+        ctx.strokeStyle = SRC_MODE_COL[mode]; ctx.shadowColor = ctx.strokeStyle;
+        ctx.beginPath(); ctx.moveTo(px(tr[i][0]), py(tr[i][1]));
+        while (i < to && tr[i + 1][4] === mode) { i++; ctx.lineTo(px(tr[i][0]), py(tr[i][1])); }
+        ctx.stroke();
+        if (i < to && tr[i + 1][4] !== mode) { ctx.beginPath(); ctx.moveTo(px(tr[i][0]), py(tr[i][1])); i++; ctx.lineTo(px(tr[i][0]), py(tr[i][1])); ctx.stroke(); }
+      }
+    }
+    ctx.restore();
+
+    // summits found so far
+    const best = d.summits.reduce((a, b) => (b.v > a.v ? b : a));
+    ctx.save();
+    ctx.font = '600 10.5px "JetBrains Mono", monospace';
+    for (const s of d.summits) {
+      if (simT < s.t) continue;
+      const x = px(s.x), y = py(s.y), age = simT - s.t;
+      if (age < 6 && !done) {                         // pop-up flash
+        const a = 1 - age / 6;
+        ctx.strokeStyle = `rgba(255, 209, 102, ${a})`; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(x, y, 6 + age * 5, 0, Math.PI * 2); ctx.stroke();
+      }
+      const isBest = done && s === best;
+      const col = isBest ? '#ff5c8a' : '#ffd166';
+      ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.shadowColor = col; ctx.shadowBlur = 8;
+      const r = 5;
+      ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke();
+      if (isBest) {
+        const pr = 11 + Math.sin(t * 4) * 2;
+        ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, pr, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.shadowBlur = 0;
+      const label = s.v.toFixed(1);
+      const lx = x + 9 + (isBest ? 6 : 0), ly = y - 8;
+      ctx.fillStyle = 'rgba(6, 9, 15, 0.7)';
+      ctx.fillRect(lx - 3, ly - 10, ctx.measureText(label).width + 6, 14);
+      ctx.fillStyle = col; ctx.fillText(label, lx, ly);
+    }
+    ctx.restore();
+
+    // start point
+    ctx.save();
+    ctx.fillStyle = 'rgba(230, 237, 246, 0.5)';
+    ctx.beginPath(); ctx.arc(px(tr[0][0]), py(tr[0][1]), 3, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // robot: oriented triangle + sensor ping every simulated second
+    const [rx, ry, th, , mode] = tr[k];
+    const X = px(rx), Y = py(ry);
+    ctx.save();
+    if (!done) {
+      const ping = (simT % 1) / 1;
+      ctx.strokeStyle = `rgba(62, 230, 255, ${0.7 * (1 - ping)})`; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(X, Y, 5 + ping * 16, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.translate(X, Y); ctx.rotate(-th);
+    ctx.fillStyle = '#e6edf6'; ctx.shadowColor = SRC_MODE_COL[mode]; ctx.shadowBlur = 14;
+    ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-6, 5.5); ctx.lineTo(-3, 0); ctx.lineTo(-6, -5.5); ctx.closePath(); ctx.fill();
+    ctx.restore();
+
+    // HUD, ~8 times per second
+    const hudTick = Math.floor(t * 8);
+    if (onState && hudTick !== lastHud) {
+      lastHud = hudTick;
+      let dist = 0;
+      for (let i = 1; i <= k; i++) dist += Math.hypot(tr[i][0] - tr[i - 1][0], tr[i][1] - tr[i - 1][1]);
+      onState({
+        mode: MODES()[mode], modeIdx: mode, value: tr[k][3], t: k * d.dt, dist,
+        summits: d.summits.filter((s) => simT >= s.t).length, scenario: `${sc + 1}/${data.length}`, done,
+      });
+    }
+  }
+
+  fetch(canvas.dataset.src || 'assets/projects/source-search.json').then((r) => r.json()).then((json) => {
+    data = json;
+    if (reduceMotion) {
+      sc = 0; simT = data[0].traj.length * data[0].dt; phase = 'end'; phaseT = 10;
+    }
+    layout();
+    // redraw labels and HUD when the language changes (matters when the animation is paused)
+    new MutationObserver(() => { lastHud = -1; if (geo) draw(performance.now() / 1000); })
+      .observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    animateWhenVisible(canvas, (dt, t) => {
+      if (!geo) return;
+      if (!reduceMotion) {
+        const d = data[sc], end = (d.traj.length - 1) * d.dt;
+        if (phase === 'play') {
+          simT = Math.min(end, simT + dt * SRC_SPEED);
+          reveal(Math.floor(simT / d.dt));
+          if (simT >= end) { phase = 'end'; phaseT = 0; }
+        } else {
+          phaseT += dt;
+          if (phaseT > 6.5) nextScenario();
+        }
+      }
+      draw(t);
+      // fade between scenarios
+      if (phase === 'end' && phaseT > 5.9 && !reduceMotion) {
+        ctx.fillStyle = `rgba(6, 9, 15, ${Math.min(1, (phaseT - 5.9) / 0.6)})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+    });
+  }).catch((err) => console.warn('[source]', err));
+}

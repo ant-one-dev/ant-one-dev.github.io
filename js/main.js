@@ -1,6 +1,6 @@
-import { profile, featured, projects, stack, timeline, logos, logoStrip } from './data.js?v=20261116';
+import { profile, featured, projects, stack, timeline, logos, logoStrip } from './data.js?v=20261210';
 import { UI } from './i18n.js?v=20261106c';
-import { initAutomata, initNN, initMarauder } from './visuals2d.js?v=20261024';
+import { initAutomata, initSource, initMarauder } from './visuals2d.js?v=20261210';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -159,7 +159,7 @@ new IntersectionObserver(([e], o) => {
 }, { threshold: 0.5 }).observe(stack3d);
 
 /* ───────── featured projects ───────── */
-const VIZ_TITLE = { video: 'rviz2 · octomap · cutaway', robot: 'vigibot://sim · 4 zones', fpga: 'arty-a7 · reflex_top.vhd', automata: 'automata · recognise(word)', nn: 'leaf_cnn.keras · /predict', audio: 'esp32-fx · a2dp → i2s', comms: 'modulationlab · 5 mods × 4 codes · awgn' };
+const VIZ_TITLE = { video: 'rviz2 · octomap · cutaway', robot: 'vigibot://sim · 4 zones', fpga: 'arty-a7 · reflex_top.vhd', automata: 'automata · recognise(word)', source: 'robot_nav_pot.py · mission 1 + 2', audio: 'esp32-fx · a2dp → i2s', comms: 'modulationlab · 5 mods × 4 codes · awgn' };
 $('#featured').innerHTML = featured.map((p) => `
   <article class="feat ${featured.indexOf(p) % 2 ? 'reverse' : ''}" id="p-${p.id}">
     <div class="feat-visual reveal" data-visual="${p.visual}">
@@ -359,6 +359,16 @@ const ART = {
     <path d="M102 88 Q140 60 178 88 M222 88 Q260 60 298 88" stroke="#3ee6ff" stroke-width="2" fill="none"/>
     <circle r="5" fill="#3ee6ff"><animateMotion dur="2.5s" repeatCount="indefinite" path="M102 88 Q140 60 178 88 M222 88 Q260 60 298 88"/></circle>
     <text x="30" y="24" fill="#8d9aae" font-family="JetBrains Mono" font-size="11">Java · Swing · Graphviz</text>`),
+  source: SVG(`<defs><radialGradient id="srcA" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#d7faff"/><stop offset=".25" stop-color="#34c8eb"/><stop offset=".6" stop-color="#106e8c" stop-opacity=".7"/><stop offset="1" stop-color="#09283a" stop-opacity="0"/></radialGradient></defs>
+    <rect width="400" height="170" fill="#070b12"/>
+    <ellipse cx="235" cy="80" rx="95" ry="70" fill="url(#srcA)" opacity=".85"/>
+    <ellipse cx="165" cy="110" rx="55" ry="40" fill="url(#srcA)" opacity=".55"/>
+    <ellipse cx="300" cy="125" rx="40" ry="30" fill="url(#srcA)" opacity=".4"/>
+    <ellipse cx="235" cy="80" rx="62" ry="44" fill="none" stroke="#8b7bff" stroke-width="1.5" opacity=".8"/>
+    <path d="M40 160 L52 160 L52 148 C70 140 80 130 100 128 C125 125 140 118 165 110 C185 104 205 92 225 84 L235 80 C260 70 275 95 255 110 C225 130 190 105 200 75 C210 45 265 40 285 70" fill="none" stroke="#3ee6ff" stroke-width="2" stroke-linecap="round" filter="drop-shadow(0 0 4px #3ee6ff)" stroke-dasharray="520" stroke-dashoffset="520"><animate attributeName="stroke-dashoffset" values="520;0;0" dur="5s" repeatCount="indefinite"/></path>
+    <path d="M230 75 l10 10 m0 -10 l-10 10" stroke="#ff5c8a" stroke-width="2.4"/><circle cx="235" cy="80" r="11" fill="none" stroke="#ff5c8a" stroke-width="1.5"/>
+    <path d="M160 105 l10 10 m0 -10 l-10 10" stroke="#ffd166" stroke-width="2.2"/>
+    <text x="30" y="24" fill="#8d9aae" font-family="JetBrains Mono" font-size="11">source &lt; 1 m · 98–100 %</text>`),
   nn: SVG(`<rect width="400" height="170" fill="#0b0f17"/>
     ${[[90, 4], [180, 5], [270, 5], [340, 3]].map(([x, n], l, arr) => Array.from({ length: n }, (_, i) => {
       const y = 95 + (i - (n - 1) / 2) * 26;
@@ -575,9 +585,12 @@ const visual = (name) => $(`.feat-visual[data-visual="${name}"]`);
   ]));
 }
 {
-  const v = visual('nn');
-  if (v) initNN($('canvas', v), (s) => hud($('.viz-hud', v), [
-    ['input', `leaf_${s.sample}.jpg`], ['prediction', s.label, s.healthy ? 'ok' : 'warn'], ['confidence', `${(s.conf * 100).toFixed(1)}%`],
+  const v = visual('source');
+  if (v) initSource($('canvas', v), (s) => hud($('.viz-hud', v), [
+    ['mode', s.mode, s.done ? 'ok' : s.modeIdx === 2 ? 'warn' : 'v'],
+    [lang === 'fr' ? 'pollution' : 'reading', s.value <= -10 ? '−10 (sat.)' : s.value.toFixed(1)],
+    ['t · dist', `${s.t.toFixed(0)} s · ${s.dist.toFixed(0)} m`],
+    [lang === 'fr' ? 'sommets' : 'peaks', `${s.summits} · ${lang === 'fr' ? 'scénario' : 'scenario'} ${s.scenario}`],
   ]));
 }
 {

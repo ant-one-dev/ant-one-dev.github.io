@@ -412,6 +412,7 @@ p { margin: 0 0 1em; }
 .viz-hud .ok { color: var(--green); }
 .viz-hud .bad { color: var(--pink); }
 .viz-hud .warn { color: var(--gold); }
+.feat-visual[data-visual="source"] .viz-hud { left: auto; right: 14px; min-width: 0; }
 .viz-hint { position: absolute; right: 14px; bottom: 14px; z-index: 2; font: .68rem var(--f-mono); color: var(--dim); }
 .feat-year { font: 500 .8rem var(--f-mono); color: var(--cyan); letter-spacing: .1em; }
 .feat h3 { font-size: clamp(1.8rem, 3.4vw, 2.6rem); font-weight: 700; margin: 8px 0 6px; }
