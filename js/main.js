@@ -1,4 +1,4 @@
-import { profile, featured, projects, stack, timeline, logos, logoStrip } from './data.js?v=20261210n';
+import { profile, featured, projects, stack, timeline, logos, logoStrip } from './data.js?v=20261210o';
 import { UI } from './i18n.js?v=20261106c';
 import { initAutomata, initSource, initMarauder } from './visuals2d.js?v=20261210i';
 
@@ -246,6 +246,36 @@ const SCOPE = (p) => `
         <div class="dv-screen"><video src="${esc(p.video)}" poster="${esc(p.poster)}" muted loop playsinline preload="none" aria-hidden="true"></video></div>
       </div>
     </div>`;
+// OctoMap: a 3D-rendered laptop running RViz next to the mapping drone (a layer over the screen, so it can overlap it).
+// The 16:10 screen holds the recorded RViz view (4:3) and a ROS 2 terminal that follows the tour.
+const LAPTOP_GEO = {
+  img: 'assets/projects/octomap-laptop.webp?v=20261210a',
+  aspect: [1576, 900],
+  quad: [[0.089, 0.138], [0.53027, 0.11727], [0.55966, 0.57842], [0.11425, 0.65444]],
+  drone: { src: 'assets/projects/octomap-laptop-drone.webp?v=20261210a', box: [0.53778, 0.00584, 0.46222, 0.30837], n: 6, lidar: [0.4474, 0.2259] },
+  plane: { w: 16, h: 10, screenW: 16, gap: 0 },
+};
+// tour steps (config/tour.yaml) and when the drone starts each one in the recording, from the path length
+const TOUR = [[2, 'Take-off'], [3.8, 'Down the tunnel'], [8.8, 'Basement'], [10.6, 'Ground floor: dinosaur'], [18.5, 'Ground floor: atrium'],
+  [25, 'Gallery 1: showcases'], [26.8, 'Gallery 1: the maze'], [27.4, 'Out to the terrace'], [34.8, 'Gallery 2, through a window'],
+  [35.5, 'Out through the glass roof'], [48.1, 'Flying over the roof'], [50, 'Landing']];
+const LAPTOP = (p) => `
+    <div class="feat-visual device laptop reveal" data-visual="video" style="aspect-ratio:${LAPTOP_GEO.aspect[0]} / ${LAPTOP_GEO.aspect[1]}">
+      <img class="dv-img" src="${LAPTOP_GEO.img}" alt="${esc(t(p.title))}" loading="lazy">
+      <div class="dv-plane">
+        <div class="dv-screen lap-screen">
+          <div class="lap-bar"><i></i><i></i><i></i><span>RViz · octomap_drone_explorer</span></div>
+          <div class="lap-body">
+            <video src="${esc(p.video)}" poster="${esc(p.poster)}" muted loop playsinline preload="none" aria-hidden="true"></video>
+            <pre class="lap-term" aria-hidden="true"></pre>
+          </div>
+        </div>
+      </div>
+      <div class="dv-drone" style="${boxStyle(LAPTOP_GEO.drone.box)}">
+        <span class="dv-sprite" style="inset:0;background-image:url('${LAPTOP_GEO.drone.src}');background-size:${LAPTOP_GEO.drone.n * 100}% 100%"></span>
+        <span class="dv-glow lidar" style="left:${pct(LAPTOP_GEO.drone.lidar[0])};top:${pct(LAPTOP_GEO.drone.lidar[1])}"></span>
+      </div>
+    </div>`;
 // show the knob sprite frame for a position 0..1
 const setSpriteKnob = (el, K, p) => {
   const f = Math.min(K.f1, Math.max(K.f0, Math.round(Math.min(1, Math.max(0, p)) * (K.n - 1)))) - K.f0, c = f % K.cols, r = Math.floor(f / K.cols);
@@ -274,7 +304,7 @@ function fitDevice(v, geo = DEVICE_GEO) {
 }
 $('#featured').innerHTML = featured.map((p) => `
   <article class="feat ${featured.indexOf(p) % 2 ? 'reverse' : ''}" id="p-${p.id}">
-    ${p.visual === 'source' ? DEVICE : p.visual === 'audio' ? PEDAL(p) : p.visual === 'comms' ? SCOPE(p) : `<div class="feat-visual reveal" data-visual="${p.visual}">
+    ${p.visual === 'source' ? DEVICE : p.visual === 'audio' ? PEDAL(p) : p.visual === 'comms' ? SCOPE(p) : p.visual === 'video' ? LAPTOP(p) : `<div class="feat-visual reveal" data-visual="${p.visual}">
       <div class="viz-bar"><span class="dots"><i></i><i></i><i></i></span><span>${VIZ_TITLE[p.visual] || ''}</span></div>
       ${p.visual === 'video'
         ? `<video class="viz" src="${esc(p.video)}" poster="${esc(p.poster)}" muted loop playsinline preload="none" aria-hidden="true"></video>`
@@ -764,14 +794,27 @@ const visual = (name) => $(`.feat-visual[data-visual="${name}"]`);
   }
 }
 {
-  // recorded RViz view: plays only while on screen, stays on the poster with reduced motion
+  // OctoMap laptop: the terminal prints each tour step as the drone reaches it in the recording
   const v = visual('video');
   if (v) {
-    hud($('.viz-hud', v), [['voxel', '10 cm'], ['octree', '16 levels'], ['export', '.bt ✓ liboctomap', 'ok']]);
-    const vid = $('video', v);
-    if (!reduceMotion) {
-      new IntersectionObserver(([e]) => { if (e.isIntersecting) vid.play().catch(() => {}); else vid.pause(); }, { threshold: 0.3 }).observe(vid);
-    }
+    fitDevice(v, LAPTOP_GEO); new ResizeObserver(() => fitDevice(v, LAPTOP_GEO)).observe(v);
+    const vid = $('video', v), term = $('.lap-term', v);
+    let shown = -2;
+    const render = (t) => {
+      let n = 0;
+      while (n < TOUR.length && t >= TOUR[n][0]) n++;
+      const done = t >= 52;
+      const key = n + (done ? 100 : 0);
+      if (key === shown) return;
+      shown = key;
+      const lines = ['<b>$</b> ros2 launch octomap_drone_explorer museum.launch.py tour:=true', ''];
+      TOUR.slice(Math.max(0, n - 6), n).forEach(([ts, name]) => lines.push(`<u>[${ts.toFixed(1).padStart(4)}]</u> ${esc(name)}`));
+      if (done) lines.push('<em>tour complete ✓</em>');
+      else lines.push('<i>▍</i>');
+      term.innerHTML = lines.join('\n');
+    };
+    render(reduceMotion ? 60 : 0);
+    if (!reduceMotion) driveVideo(v, vid, render);
   }
 }
 const mapCanvas = $('#project-grid .marauder-canvas');

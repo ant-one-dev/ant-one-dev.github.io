@@ -791,3 +791,27 @@ p { margin: 0 0 1em; }
 .dv-glow.tx { background: radial-gradient(circle, rgba(255, 190, 70, .95) 0 18%, rgba(255, 160, 30, .3) 40%, transparent 70%); width: 3.4%; animation: dv-blink 0.5s steps(2, jump-none) infinite; }
 .dv-glow.rx { background: radial-gradient(circle, rgba(90, 210, 255, .95) 0 18%, rgba(40, 190, 255, .3) 40%, transparent 70%); width: 3.4%; animation: dv-blink 0.5s steps(2, jump-none) infinite 0.25s; }
 @media (prefers-reduced-motion: reduce) { .dv-glow.bt, .dv-glow.tx, .dv-glow.rx { animation: none; } }
+
+/* ───────── OctoMap: laptop running RViz + the mapping drone ───────── */
+.feat-visual.device.laptop { height: auto; width: 118%; max-width: none; margin-left: -6%; }
+@media (max-width: 1000px) { .feat-visual.device.laptop { width: 100%; margin-left: 0; } }
+.laptop .dv-img { filter: drop-shadow(0 30px 40px rgba(0, 0, 0, .6)) drop-shadow(0 0 80px rgba(34, 211, 238, .10)); }
+.lap-screen { width: 100%; background: #0c0e12; display: flex; flex-direction: column; container-type: inline-size; }
+.lap-bar { flex: 0 0 4.4%; display: flex; align-items: center; gap: .7cqw; padding: 0 1.2cqw; background: #181b21; font: 1.3cqw/1 system-ui, sans-serif; color: #9aa3b0; }
+.lap-bar i { width: .9cqw; aspect-ratio: 1; border-radius: 50%; background: #ef4444; }
+.lap-bar i:nth-child(2) { background: #eab308; } .lap-bar i:nth-child(3) { background: #22c55e; }
+.lap-bar span { flex: 1; text-align: center; margin-right: 4cqw; }
+.lap-body { flex: 1; display: flex; min-height: 0; }
+.lap-body video { height: 100%; aspect-ratio: 640 / 482; width: auto; object-fit: fill; display: block; flex: none; }
+.lap-term {
+  flex: 1; margin: 0; padding: 1.4cqw 1.2cqw; overflow: hidden; white-space: pre-wrap; word-break: break-word;
+  font: 1.25cqw/1.5 "JetBrains Mono", ui-monospace, monospace; color: #e2e8f0; background: #0b0d11; border-left: 1px solid #1f242c;
+}
+.lap-term b { color: #86efac; font-weight: 600; } .lap-term u { text-decoration: none; color: #64748b; }
+.lap-term em { font-style: normal; color: #67e8f9; } .lap-term i { font-style: normal; color: #e2e8f0; animation: dv-blink 1s steps(2, jump-none) infinite; }
+.dv-drone { position: absolute; pointer-events: none; animation: dv-hover 3.6s ease-in-out infinite; transform-origin: 50% 60%; }
+.dv-drone .dv-sprite { animation: dv-props .2s steps(6) infinite; }
+@keyframes dv-props { from { background-position: 0% 0; } to { background-position: 120% 0; } }
+@keyframes dv-hover { 0%, 100% { transform: translateY(0) rotate(0deg); } 35% { transform: translateY(-2.5%) rotate(-.8deg); } 70% { transform: translateY(1.5%) rotate(.6deg); } }
+.dv-glow.lidar { width: 9%; background: radial-gradient(circle, rgba(103, 232, 249, .9) 0 14%, rgba(34, 211, 238, .3) 38%, transparent 70%); animation: dv-bt 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .dv-drone, .dv-drone .dv-sprite, .dv-glow.lidar, .lap-term i { animation: none; } }

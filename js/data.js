@@ -175,13 +175,11 @@ export const featured = [
       ['Temps réel sur deux cœurs', 'Bluetooth A2DP sur un cœur, traitement flottant par blocs de 128 trames sur l’autre (~9 % de CPU), tampon anti-gigue de 32 Ko et lignes à retard en PSRAM. Fondu de 30 ms à l’activation pour éviter les clics.'],
       ['Architecture objet', 'Chaque effet est une classe enfant d’une classe parent qui gère les paramètres (linéaire, log, entier, choix), la prise en main des potentiomètres et sa page d’écran animée.'],
       ['Interface & analyseur', 'Carrousel, transitions et boutons rotatifs animés à ~33 fps, FFT 1024 points avec fenêtre de Hann sur 40 bandes logarithmiques, métadonnées et commandes AVRCP.'],
-      ['Documentation', 'Un document LaTeX explique chaque effet : principe, équations, schéma-bloc et mesures obtenues en exécutant le vrai code des effets.'],
     ], [
       ['15 effects + Master', 'Resonant low-pass, high-pass and band-pass filters with LFO, 3-band EQ, compressor, distortion (4 curves), bitcrusher, ring mod, tremolo, autopan, phaser, flanger, chorus, ping-pong delay and Freeverb reverb, followed by a master stage with a limiter.'],
       ['Real time on two cores', 'Bluetooth A2DP on one core, floating-point processing in 128-frame blocks on the other (~9% CPU), a 32 KB jitter buffer and delay lines in PSRAM. 30 ms crossfades on bypass avoid clicks.'],
       ['Object-oriented design', 'Each effect is a child class of a parent class that handles parameters (linear, log, integer, choice), potentiometer pickup and its own animated screen page.'],
       ['UI & analyser', 'Carousel, transitions and animated knobs at ~33 fps, a 1024-point FFT with a Hann window over 40 log bands, plus AVRCP metadata and controls.'],
-      ['Documentation', 'A LaTeX document explains every effect: principle, equations, block diagram and measurements made by running the actual effect code.'],
     ]),
     tags: ['C++17', 'ESP32', 'PlatformIO', 'FreeRTOS', 'Bluetooth A2DP', 'I2S', 'DSP', 'FFT', 'TFT ST7735', 'PCM5102'],
     repo: 'https://github.com/ant-one-dev/esp32-audiofx',
