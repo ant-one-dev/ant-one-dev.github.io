@@ -1,4 +1,4 @@
-import { profile, featured, projects, stack, timeline, logos, logoStrip } from './data.js?v=20261210d';
+import { profile, featured, projects, stack, timeline, logos, logoStrip } from './data.js?v=20261210k';
 import { UI } from './i18n.js?v=20261106c';
 import { initAutomata, initSource, initMarauder } from './visuals2d.js?v=20261210i';
 
@@ -202,8 +202,64 @@ function quadMatrix(w, h, q) {
   const H = b.map((v, k) => v / A[k][k]);
   return `matrix3d(${H[0]},${H[3]},0,${H[6]},${H[1]},${H[4]},0,${H[7]},0,0,1,0,${H[2]},${H[5]},0,1)`;
 }
-function fitDevice(v) {
-  const plane = $('.dv-plane', v), { quad, plane: P } = DEVICE_GEO;
+// ESP32 Audio FX: a 3D-rendered pedal at real scale (1.8" screen, 12 mm buttons and knobs).
+// The firmware demo plays on its screen; pot 1 and the buttons are sprites synced to the video.
+const PEDAL_GEO = {
+  img: 'assets/projects/audiofx-pedal.webp?v=20261210a',
+  aspect: [566, 1300],
+  quad: [[0.13558, 0.07964], [0.86442, 0.07964], [0.85747, 0.33138], [0.14253, 0.33138]],
+  leds: [[0.12969, 0.34811], [0.87031, 0.34811]],
+  knob: { src: 'assets/projects/audiofx-pedal-knob.webp?v=20261210a', box: [0.13134, 0.59328, 0.29263, 0.13641], n: 72, cols: 12, rows: 6 },
+  btnSrc: 'assets/projects/audiofx-pedal-btn.webp?v=20261210a',
+  buttons: [[0.197, 0.38114, 0.15783, 0.07222], [0.64516, 0.38114, 0.15783, 0.07222], [0.19931, 0.47442, 0.15668, 0.07222], [0.64401, 0.47442, 0.15668, 0.07222]],
+  plane: { w: 1.25, h: 1, screenW: 1.25, gap: 0 },   // the screen only, 160 × 128
+};
+const pct = (f) => `${(f * 100).toFixed(3)}%`;
+const boxStyle = ([x, y, w, h]) => `left:${pct(x)};top:${pct(y)};width:${pct(w)};height:${pct(h)}`;
+const PEDAL = (p) => `
+    <div class="feat-visual device pedal reveal" data-visual="audio" style="aspect-ratio:${PEDAL_GEO.aspect[0]} / ${PEDAL_GEO.aspect[1]}">
+      <img class="dv-img" src="${PEDAL_GEO.img}" alt="${esc(t(p.title))}" loading="lazy">
+      ${PEDAL_GEO.leds.map(([x, y], i) => `<span class="dv-glow ${i ? 'pwr' : 'bt'}" style="left:${pct(x)};top:${pct(y)}"></span>`).join('')}
+      <span class="dv-sprite dv-knob" style="${boxStyle(PEDAL_GEO.knob.box)};background-image:url('${PEDAL_GEO.knob.src}');background-size:${PEDAL_GEO.knob.cols * 100}% ${PEDAL_GEO.knob.rows * 100}%"></span>
+      ${PEDAL_GEO.buttons.map((b, i) => `<span class="dv-sprite dv-btn" style="${boxStyle(b)};background-image:url('${PEDAL_GEO.btnSrc}');background-size:200% ${PEDAL_GEO.buttons.length * 100}%;background-position:0% ${(i / (PEDAL_GEO.buttons.length - 1)) * 100}%"></span>`).join('')}
+      <div class="dv-plane">
+        <div class="dv-screen"><video src="${esc(p.video)}" poster="${esc(p.poster)}" muted loop playsinline preload="none" aria-hidden="true"></video></div>
+      </div>
+    </div>`;
+// ModulationLab: a 3D-rendered bench analyser with TX/RX antennas (the link is radio, so no jacks).
+// The comparison demo plays on its screen; the Eb/N0 knob is a sprite synced to the video.
+const SCOPE_GEO = {
+  img: 'assets/projects/modlab-scope.webp?v=20261210a',
+  aspect: [1055, 1000],
+  quad: [[0.08542, 0.44522], [0.63622, 0.44522], [0.63072, 0.88915], [0.10216, 0.88915]],
+  leds: [[0.73874, 0.50127], [0.82716, 0.50127], [0.91558, 0.50127]],
+  knob: { src: 'assets/projects/modlab-scope-knob.webp?v=20261210a', box: [0.74713, 0.56883, 0.15928, 0.1645], n: 72, cols: 12, rows: 6 },
+  plane: { w: 724, h: 586, screenW: 724, gap: 0 },
+};
+const SCOPE = (p) => `
+    <div class="feat-visual device scope reveal" data-visual="comms" style="aspect-ratio:${SCOPE_GEO.aspect[0]} / ${SCOPE_GEO.aspect[1]}">
+      <img class="dv-img" src="${SCOPE_GEO.img}" alt="${esc(t(p.title))}" loading="lazy">
+      ${SCOPE_GEO.leds.map(([x, y], i) => `<span class="dv-glow ${['run', 'tx', 'rx'][i]}" style="left:${pct(x)};top:${pct(y)}"></span>`).join('')}
+      <span class="dv-sprite dv-knob" style="${boxStyle(SCOPE_GEO.knob.box)};background-image:url('${SCOPE_GEO.knob.src}');background-size:${SCOPE_GEO.knob.cols * 100}% ${SCOPE_GEO.knob.rows * 100}%"></span>
+      <div class="dv-plane">
+        <div class="dv-screen"><video src="${esc(p.video)}" poster="${esc(p.poster)}" muted loop playsinline preload="none" aria-hidden="true"></video></div>
+      </div>
+    </div>`;
+// show the knob sprite frame for a position 0..1
+const setSpriteKnob = (el, K, p) => {
+  const f = Math.round(Math.min(1, Math.max(0, p)) * (K.n - 1)), c = f % K.cols, r = Math.floor(f / K.cols);
+  el.style.backgroundPosition = `${(c / (K.cols - 1)) * 100}% ${(r / (K.rows - 1)) * 100}%`;
+};
+// play a device's video while it is on screen and run fn(t) on every frame
+const driveVideo = (v, vid, fn) => {
+  let raf = 0;
+  const loop = () => { fn(vid.currentTime); raf = requestAnimationFrame(loop); };
+  vid.addEventListener('play', () => { cancelAnimationFrame(raf); loop(); });
+  vid.addEventListener('pause', () => cancelAnimationFrame(raf));
+  new IntersectionObserver(([e]) => { if (e.isIntersecting) vid.play().catch(() => {}); else vid.pause(); }, { threshold: 0.3 }).observe(v);
+};
+function fitDevice(v, geo = DEVICE_GEO) {
+  const plane = $('.dv-plane', v), { quad, plane: P } = geo;
   const W = v.clientWidth, H = v.clientHeight;
   if (!W || !H) return;
   const q = quad.map(([x, y]) => [x * W, y * H]);
@@ -217,7 +273,7 @@ function fitDevice(v) {
 }
 $('#featured').innerHTML = featured.map((p) => `
   <article class="feat ${featured.indexOf(p) % 2 ? 'reverse' : ''}" id="p-${p.id}">
-    ${p.visual === 'source' ? DEVICE : `<div class="feat-visual reveal" data-visual="${p.visual}">
+    ${p.visual === 'source' ? DEVICE : p.visual === 'audio' ? PEDAL(p) : p.visual === 'comms' ? SCOPE(p) : `<div class="feat-visual reveal" data-visual="${p.visual}">
       <div class="viz-bar"><span class="dots"><i></i><i></i><i></i></span><span>${VIZ_TITLE[p.visual] || ''}</span></div>
       ${p.visual === 'video'
         ? `<video class="viz" src="${esc(p.video)}" poster="${esc(p.poster)}" muted loop playsinline preload="none" aria-hidden="true"></video>`
@@ -654,6 +710,57 @@ const visual = (name) => $(`.feat-visual[data-visual="${name}"]`);
     [lang === 'fr' ? 'sommets' : 'peaks', `${s.summits} · ${lang === 'fr' ? 'scénario' : 'scenario'} ${s.scenario}`],
     ]);
   }, { top: 12 });
+}
+{
+  // ModulationLab analyser: the Eb/N0 knob follows the demo (15 dB down to 3 dB, 1 dB per frame, knob scale 0–20 dB)
+  const v = visual('comms');
+  if (v) {
+    fitDevice(v, SCOPE_GEO); new ResizeObserver(() => fitDevice(v, SCOPE_GEO)).observe(v);
+    const vid = $('video', v), knob = $('.dv-knob', v), K = SCOPE_GEO.knob;
+    const START = [0, 1.6, 2.1, 2.6, 3.1, 3.6, 4.1, 4.6, 5.1, 5.6, 6.1, 6.6, 7.1], END = 8.72;   // frame start times (s)
+    const dbAt = (t) => {
+      let i = START.length - 1;
+      while (i > 0 && t < START[i]) i--;
+      const next = i + 1 < START.length ? START[i + 1] : END, turn = i + 1 < START.length ? 0.22 : 0.5;
+      const db = 15 - i, to = i + 1 < START.length ? db - 1 : 15;
+      const u = Math.min(1, Math.max(0, (t - (next - turn)) / turn));
+      return db + (to - db) * u * u * (3 - 2 * u);
+    };
+    setSpriteKnob(knob, K, (reduceMotion ? 12 : 15) / 20);
+    if (!reduceMotion) driveVideo(v, vid, (t) => setSpriteKnob(knob, K, dbAt(t) / 20));
+  }
+}
+{
+  // ESP32 Audio FX pedal: pot 1 and the buttons follow the firmware demo on the screen
+  const v = visual('audio');
+  if (v) {
+    fitDevice(v, PEDAL_GEO); new ResizeObserver(() => fitDevice(v, PEDAL_GEO)).observe(v);
+    const vid = $('video', v), knob = $('.dv-knob', v), btns = $$('.dv-btn', v), K = PEDAL_GEO.knob, nb = btns.length;
+    // pot 1 (Cutoff on the Band Pass page), read from the demo: [time s, position 0..1]
+    const POT = [[0, 0.551], [12.2, 0.551], [12.45, 0.756], [12.63, 0.79], [12.81, 0.687], [13.17, 0.311], [13.29, 0.251], [20.3, 0.251], [20.9, 0.551]];
+    // button presses just before each screen change: 0 HAUT, 1 OK, 2 BAS, 3 RETOUR
+    const PRESS = [[5.4, 1], [6.18, 2], [6.84, 2], [7.44, 0], [8.1, 0], [8.76, 1], [9.55, 2], [9.97, 2], [10.53, 1], [11.49, 1],
+      [13.95, 2], [14.92, 2], [15.82, 2], [16.78, 3], [17.39, 3], [18.05, 3]];
+    const potAt = (t) => {
+      for (let i = 1; i < POT.length; i++) if (t <= POT[i][0]) {
+        const [t0, a] = POT[i - 1], [t1, b] = POT[i], u = (t - t0) / (t1 - t0);
+        return a + (b - a) * (u * u * (3 - 2 * u));
+      }
+      return POT[POT.length - 1][1];
+    };
+    const setKnob = (p) => setSpriteKnob(knob, K, p);
+    const down = new Array(nb).fill(false);
+    const setBtn = (i, d) => {
+      if (down[i] === d) return;
+      down[i] = d; btns[i].style.backgroundPosition = `${d ? 100 : 0}% ${(i / (nb - 1)) * 100}%`;
+    };
+    const sync = (t) => {
+      setKnob(potAt(t));
+      for (let i = 0; i < nb; i++) setBtn(i, PRESS.some(([tp, b]) => b === i && t > tp - 0.2 && t < tp + 0.03) || (i === 1 && t > 18.5 && t < 19.13));
+    };
+    setKnob(reduceMotion ? potAt(11.9) : POT[0][1]);
+    if (!reduceMotion) driveVideo(v, vid, sync);
+  }
 }
 {
   // recorded RViz view: plays only while on screen, stays on the poster with reduced motion

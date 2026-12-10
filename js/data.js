@@ -83,6 +83,8 @@ export const featured = [
     year: '2026',
     visual: 'comms',
     gif: 'assets/projects/modulationlab.gif?v=20261026b', // La Joconde reçue avec 5 modulations x 4 codages quand le bruit augmente
+    video: 'assets/projects/modulationlab.mp4?v=20261210', // la meme demo, jouee sur l'ecran de l'analyseur
+    poster: 'assets/projects/modulationlab-poster.webp?v=20261210',
     cats: ['embedded', 'software'],
     summary: L(
       'Une application MATLAB qui simule une chaîne de transmission numérique complète : CRC, code correcteur, codage de ligne ou modulation, canal à bruit blanc gaussien, puis démodulation, décodage et vérification. Tout est codé à la main, sans toolbox, et le taux d’erreur simulé de chaque schéma est vérifié contre la théorie.',
@@ -163,6 +165,8 @@ export const featured = [
     year: '2026',
     visual: 'audio',
     gif: 'assets/projects/esp32-audiofx.gif?v=20261017', // vraie interface, generee par le code du firmware
+    video: 'assets/projects/esp32-audiofx.mp4?v=20261210', // la meme demo, jouee sur l'ecran de la pedale
+    poster: 'assets/projects/esp32-audiofx-poster.webp?v=20261210',
     cats: ['embedded', 'audio'],
     summary: L(
       'L’ESP32 reçoit la musique d’un téléphone en Bluetooth, la fait passer dans une chaîne de 15 effets réordonnable et la ressort en I2S 32 bits sur un DAC PCM5102. Un écran ST7735 affiche des menus colorés et animés ainsi que le spectre FFT du signal de sortie, et quatre potentiomètres règlent les effets en direct.',
