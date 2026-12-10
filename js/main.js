@@ -1,6 +1,6 @@
 import { profile, featured, projects, stack, timeline, logos, logoStrip } from './data.js?v=20261210c';
 import { UI } from './i18n.js?v=20261106c';
-import { initAutomata, initSource, initMarauder } from './visuals2d.js?v=20261210b';
+import { initAutomata, initSource, initMarauder } from './visuals2d.js?v=20261210f';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -160,9 +160,25 @@ new IntersectionObserver(([e], o) => {
 
 /* ───────── featured projects ───────── */
 const VIZ_TITLE = { video: 'rviz2 · octomap · cutaway', robot: 'vigibot://sim · 4 zones', fpga: 'arty-a7 · reflex_top.vhd', automata: 'automata · recognise(word)', source: 'robot_nav_pot.py · mission 1 + 2', audio: 'esp32-fx · a2dp → i2s', comms: 'modulationlab · 5 mods × 4 codes · awgn' };
+// the source-seeking robot is shown on the screen of a (made-up) handheld gas detector
+const DEVICE = `
+    <div class="feat-visual device reveal" data-visual="source" data-state="search">
+      <span class="dv-bump tl"></span><span class="dv-bump tr"></span><span class="dv-bump bl"></span><span class="dv-bump br"></span>
+      <span class="dv-screw tl"></span><span class="dv-screw tr"></span><span class="dv-screw bl"></span><span class="dv-screw br"></span>
+      <div class="dv-head">
+        <span class="dv-brand">POLLUTRACK<b>-3</b></span>
+        <span class="dv-model">ST2ROB · 50 × 50 m</span>
+        <span class="dv-led"><i></i><em></em></span>
+      </div>
+      <div class="dv-body">
+        <div class="dv-screen"><canvas></canvas><div class="viz-hud"></div></div>
+        <div class="dv-bar" aria-hidden="true">${'<i></i>'.repeat(10)}</div>
+      </div>
+      <div class="dv-foot" aria-hidden="true"><span class="dv-btn">▲</span><span class="dv-btn">▼</span><span class="dv-btn ok">OK</span><span class="dv-grip"></span></div>
+    </div>`;
 $('#featured').innerHTML = featured.map((p) => `
   <article class="feat ${featured.indexOf(p) % 2 ? 'reverse' : ''}" id="p-${p.id}">
-    <div class="feat-visual reveal" data-visual="${p.visual}">
+    ${p.visual === 'source' ? DEVICE : `<div class="feat-visual reveal" data-visual="${p.visual}">
       <div class="viz-bar"><span class="dots"><i></i><i></i><i></i></span><span>${VIZ_TITLE[p.visual] || ''}</span></div>
       ${p.visual === 'video'
         ? `<video class="viz" src="${esc(p.video)}" poster="${esc(p.poster)}" muted loop playsinline preload="none" aria-hidden="true"></video>`
@@ -170,7 +186,7 @@ $('#featured').innerHTML = featured.map((p) => `
         : p.visual === 'automata' ? '<svg class="viz" viewBox="0 0 400 300"></svg>' : '<canvas></canvas>'}
       ${p.gif ? '' : '<div class="viz-hud"></div>'}
       ${p.visual === 'robot' || p.visual === 'fpga' ? '<span class="viz-hint" data-i18n="projects.live3d"></span>' : ''}
-    </div>
+    </div>`}
     <div class="feat-text reveal"></div>
   </article>`).join('');
 function renderFeatured() {
@@ -586,12 +602,20 @@ const visual = (name) => $(`.feat-visual[data-visual="${name}"]`);
 }
 {
   const v = visual('source');
-  if (v) initSource($('canvas', v), (s) => hud($('.viz-hud', v), [
+  const bars = v ? $$('.dv-bar i', v) : [];
+  const led = v && $('.dv-led em', v);
+  if (v) initSource($('canvas', v), (s) => {
+    v.dataset.state = s.done ? 'found' : 'search';
+    led.textContent = s.done ? 'SOURCE ✓' : (lang === 'fr' ? 'RECHERCHE' : 'SEARCHING');
+    const n = Math.round(Math.min(1, Math.max(0, (s.value + 10) / 323)) ** 2 * 10);
+    bars.forEach((b, i) => b.classList.toggle('on', 9 - i < n));
+    hud($('.viz-hud', v), [
     ['mode', s.mode, s.done ? 'ok' : s.modeIdx === 2 ? 'warn' : 'v'],
     [lang === 'fr' ? 'pollution' : 'reading', s.value <= -10 ? '−10 (sat.)' : s.value.toFixed(1)],
     ['t · dist', `${s.t.toFixed(0)} s · ${s.dist.toFixed(0)} m`],
     [lang === 'fr' ? 'sommets' : 'peaks', `${s.summits} · ${lang === 'fr' ? 'scénario' : 'scenario'} ${s.scenario}`],
-  ]));
+    ]);
+  }, { top: 12 });
 }
 {
   // recorded RViz view: plays only while on screen, stays on the poster with reduced motion

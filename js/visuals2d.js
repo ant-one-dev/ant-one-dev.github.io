@@ -442,9 +442,8 @@ const SRC_SPEED = 14;          // simulated seconds per real second
 const SRC_REVEAL_R = 4.5;      // radius (m) revealed around each measurement
 const SRC_WORLD = 50;          // half-size (m) of the area rendered around the map
 const SRC_FIELD_RES = 560;     // field texture size (px)
-const SRC_ZOOM = [0.3, 1.6];   // end of mission: zoom out between these times (s)
-const SRC_DRAW0 = 1.9;         // then draw the cloud levels from this time (s)
-const SRC_HOLD = 9;            // time spent on the finished mission (s)
+const SRC_DRAW0 = 0.8;         // end of mission: draw the cloud levels from this time (s)
+const SRC_HOLD = 7.5;          // time spent on the finished mission (s)
 
 function srcField(sc) {
   // same formula as Potential.value: 310 + log10(Σ w·N(μ, Σ)), floored at -10
@@ -479,44 +478,24 @@ function srcColor(v) {
   return c;
 }
 
-export function initSource(canvas, onState) {
+export function initSource(canvas, onState, { top = 46 } = {}) {
   let W = 0, H = 0, data = null;
-  // views: { s (px per m), ox, oy } with screen x = ox + (x + 25)·s, y = oy + (25 - y)·s
-  let base = null, fit = null, geo = null;
+  // view: { s (px per m), ox, oy } with screen x = ox + (x + 25)·s, y = oy + (25 - y)·s
+  let base = null, geo = null;
   let field = null, fog = null, fogCtx = null;
   let sc = 0, simT = 0, phase = 'play', phaseT = 0, cut = 0, lastHud = -1;
   const ctx = fitCanvas(canvas, (w, h) => { W = w; H = h; layout(); });
   const px = (x) => geo.ox + (x + 25) * geo.s;
   const py = (y) => geo.oy + (25 - y) * geo.s;
-  const TOP = 46, PAD = 14;
+  const TOP = top, PAD = 14;
   const B = SRC_WORLD;                 // field and fog cover [-B, B]² (m)
 
   function layout() {
     if (!W || !data) return;
     const s = Math.min((H - TOP - PAD) / 50, (W - 2 * PAD) / 50);
-    base = { s, ox: Math.max(PAD, (W - 50 * s) * 0.18), oy: TOP + (H - TOP - PAD - 50 * s) / 2 };
-    fitView();
+    base = geo = { s, ox: Math.max(PAD, (W - 50 * s) * 0.18), oy: TOP + (H - TOP - PAD - 50 * s) / 2 };
     buildField();
     resetFog();
-  }
-
-  // view that holds the map and the whole estimated cloud
-  function fitView() {
-    let x0 = -25, x1 = 25, y0 = -25, y1 = 25;
-    for (const c of data[sc].contours) for (const path of c.paths) for (const [x, y] of path) {
-      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-    }
-    const m = 2, bw = x1 - x0 + 2 * m, bh = y1 - y0 + 2 * m;
-    const side = W > 440 ? 180 : 90;   // right column kept for the legend (and the HUD when there is room)
-    const s = Math.min((H - TOP - PAD) / bh, (W - 2 * PAD - side) / bw);
-    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    const sx = PAD + (W - 2 * PAD - side) / 2, sy = TOP + (H - TOP - PAD) / 2;   // screen centre
-    fit = { s, ox: sx - (cx + 25) * s, oy: sy - (25 - cy) * s };
-  }
-
-  function setView(k) {
-    const e = k * k * (3 - 2 * k);
-    geo = { s: base.s + (fit.s - base.s) * e, ox: base.ox + (fit.ox - base.ox) * e, oy: base.oy + (fit.oy - base.oy) * e };
   }
 
   // field rendered once per scenario over [-B, B]² (it is just -10 far from the sources)
@@ -566,7 +545,7 @@ export function initSource(canvas, onState) {
 
   function nextScenario() {
     sc = (sc + 1) % data.length; simT = 0; phase = 'play'; phaseT = 0;
-    fitView(); buildField(); resetFog();
+    buildField(); resetFog();
   }
 
   const MODES = () => (isFr()
@@ -577,16 +556,19 @@ export function initSource(canvas, onState) {
     const d = data[sc], tr = d.traj, n = tr.length;
     const k = Math.min(n - 1, Math.floor(simT / d.dt));
     const done = phase !== 'play';
-    setView(done ? Math.min(1, Math.max(0, (phaseT - SRC_ZOOM[0]) / (SRC_ZOOM[1] - SRC_ZOOM[0]))) : 0);
     ctx.fillStyle = '#070b12';
     ctx.fillRect(0, 0, W, H);
     ctx.imageSmoothingEnabled = true;
     const wx = px(-B), wy = py(B), ws = 2 * B * geo.s;
+    // only the 50 m × 50 m map is shown
+    ctx.save();
+    ctx.beginPath(); ctx.rect(px(-25), py(25), 50 * geo.s, 50 * geo.s); ctx.clip();
     ctx.drawImage(field, wx, wy, ws, ws);
 
     // fog, fading away once the mission is over
     const fogA = phase === 'play' ? 1 : Math.max(0, 1 - phaseT / 1.2);
     if (fogA > 0) { ctx.globalAlpha = fogA; ctx.drawImage(fog, wx, wy, ws, ws); ctx.globalAlpha = 1; }
+    ctx.restore();
 
     // map frame + grid every 10 m
     ctx.save();
@@ -601,7 +583,6 @@ export function initSource(canvas, onState) {
     ctx.strokeRect(px(-25), py(25), 50 * geo.s, 50 * geo.s);
     ctx.setLineDash([]);
     ctx.fillStyle = 'rgba(134, 146, 166, 0.8)'; ctx.font = '500 10px "JetBrains Mono", monospace';
-    ctx.fillText('50 m × 50 m', px(-25) + 6, py(-25) - 7);
     ctx.restore();
 
     // estimated cloud (mission 2), drawn level by level after the mission
@@ -612,6 +593,7 @@ export function initSource(canvas, onState) {
         if (p <= 0) return;
         const col = SRC_LEVEL_COL[c.level] || '#ffffff';
         ctx.save();
+        ctx.beginPath(); ctx.rect(px(-25), py(25), 50 * geo.s, 50 * geo.s); ctx.clip();
         // fill once the outline is closed
         const shape = new Path2D();
         for (const path of c.paths) {
@@ -636,6 +618,9 @@ export function initSource(canvas, onState) {
       // legend
       ctx.save();
       ctx.font = '500 10px "JetBrains Mono", monospace';
+      ctx.globalAlpha = Math.min(1, Math.max(0, (phaseT - SRC_DRAW0) / 0.5)) * 0.7;
+      ctx.fillStyle = '#06090f';
+      ctx.beginPath(); ctx.roundRect(W - PAD - 92, TOP - 2, 88, 14 + lv.length * 18, 6); ctx.fill();
       lv.forEach((c, i) => {
         const a = Math.min(1, Math.max(0, (phaseT - SRC_DRAW0 - i * 0.8) / 0.5));
         ctx.globalAlpha = a;
