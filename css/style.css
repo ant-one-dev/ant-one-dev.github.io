@@ -815,3 +815,53 @@ p { margin: 0 0 1em; }
 @keyframes dv-hover { 0%, 100% { transform: translateY(0) rotate(0deg); } 35% { transform: translateY(-2.5%) rotate(-.8deg); } 70% { transform: translateY(1.5%) rotate(.6deg); } }
 .dv-glow.lidar { width: 9%; background: radial-gradient(circle, rgba(103, 232, 249, .9) 0 14%, rgba(34, 211, 238, .3) 38%, transparent 70%); animation: dv-bt 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .dv-drone, .dv-drone .dv-sprite, .dv-glow.lidar, .lap-term i { animation: none; } }
+
+/* ───────── Vigibot: 3D supervision + windows (terminal, the team's Flask cockpit) ───────── */
+.feat-visual[data-visual="robot"] { aspect-ratio: 4 / 3; }
+.feat-visual[data-visual="robot"] .viz-bar { display: none; }
+.feat-visual[data-visual="robot"] .viz-hud {
+  top: 12px; left: 12px; bottom: auto; min-width: 0; font-size: .66rem; padding: 8px 11px; gap: 3px;
+  border-radius: 10px; background: rgba(13, 17, 25, .78);
+}
+.vb-win {
+  position: absolute; z-index: 3; overflow: hidden; border-radius: 10px;
+  background: rgba(13, 17, 25, .86); border: 1px solid rgba(255, 255, 255, .1);
+  box-shadow: 0 18px 50px -14px rgba(0, 0, 0, .85), 0 0 0 1px rgba(0, 0, 0, .4);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+.vb-tb {
+  display: flex; align-items: center; gap: 5px; padding: 6px 9px;
+  background: linear-gradient(#232833, #1a1e27); border-bottom: 1px solid rgba(0, 0, 0, .5);
+  font: 500 .58rem var(--f-mono); color: #8d97a6; white-space: nowrap;
+}
+.vb-tb i { width: 8px; height: 8px; border-radius: 50%; background: #ff5f57; flex: none; }
+.vb-tb i:nth-child(2) { background: #febc2e; } .vb-tb i:nth-child(3) { background: #28c840; }
+.vb-tb span { margin-left: 6px; overflow: hidden; text-overflow: ellipsis; }
+.vb-tb .vb-addr { flex: 1; margin-left: 8px; padding: 2px 8px; border-radius: 5px; background: #0f1218; color: #b7c0cc; text-align: center; }
+.vb-term { left: 12px; bottom: 12px; width: calc(61% - 18px); }
+.vb-log { padding: 7px 10px 8px; font: 500 .58rem/1.5 var(--f-mono); color: #b9c4d2; white-space: nowrap; }
+.vb-log div { overflow: hidden; text-overflow: ellipsis; }
+.vb-log .warn { color: var(--gold); }
+.vb-log .ok { color: var(--green); }
+.vb-browser { right: 12px; top: 12px; width: 37%; container-type: inline-size; background: #0f0f11; }
+.vb-page { padding: 4.5cqw 5.5cqw 5.5cqw; color: #e1e1e6; font-family: 'Segoe UI', system-ui, sans-serif; display: flex; flex-direction: column; gap: 3.4cqw; }
+.vb-page h4 { margin: 0; padding: 0; line-height: 1.2; font-size: 6.2cqw; font-weight: 700; color: #04d361; text-shadow: 0 2px 4px rgba(0, 0, 0, .5); }
+.vb-video { border-radius: 2.5cqw; overflow: hidden; border: 1px solid #242429; background: #000; line-height: 0; }
+.feat-visual .vb-video canvas.vb-feed { position: static; width: 100%; height: auto; aspect-ratio: 4 / 3; }
+.vb-status { display: flex; justify-content: space-around; gap: 2cqw; padding: 2.8cqw 2cqw; border-radius: 2.5cqw; background: #111112; border: 1px solid #202024; }
+.vb-status div { display: flex; flex-direction: column; gap: 1cqw; min-width: 0; }
+.vb-status span { font-size: 3.2cqw; color: #7c7c8a; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.vb-status b { font-size: 4.4cqw; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vb-status b.on { color: #87f5a9; }
+.vb-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 2.4cqw; }
+.vb-btns span { padding: 2.8cqw 1cqw; text-align: center; font-size: 3.8cqw; font-weight: 600; border-radius: 2.4cqw; background: #202024; border: 1px solid #2e2e35; color: #e1e1e6; white-space: nowrap; transition: all .25s; }
+.vb-btns .start { background: #12361b; border-color: #1e592c; color: #87f5a9; }
+.vb-btns .stop { background: #4a1919; border-color: #732727; color: #fca3a3; }
+.vb-btns.modes span.active { border-color: #04d361; background: #242429; color: #04d361; box-shadow: 0 0 8px rgba(4, 211, 97, .25); }
+@media (max-width: 560px) {
+  .feat-visual[data-visual="robot"] { aspect-ratio: 3 / 3.7; }
+  .vb-browser { width: 52%; }
+  .vb-browser .vb-btns { display: none; }
+  .vb-term { width: calc(100% - 24px); }
+  .vb-log div:nth-child(-n+2) { display: none; }
+}

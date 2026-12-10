@@ -1,8 +1,9 @@
-// Three.js scenes: hero chip, FPGA board (reflex game), Vigibot robot.
+// Three.js scenes: hero chip, FPGA board (reflex game), Vigibot mission.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createSim, camPose, project, unproject } from './vigibot-sim.js?v=20261210b';
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const speed = reduceMotion ? 0 : 1;
@@ -724,288 +725,329 @@ export function initFPGA(canvas, onEvent = () => {}) {
 }
 
 /* ═════════════════════════ Vigibot robot ═════════════════════════ */
-export function initRobot(canvas, onEvent = () => {}) {
-  const st = makeStage(canvas, { fov: 34 });
-  const { scene, camera } = st;
-  scene.fog = new THREE.Fog(0x070b12, 14, 30);
-
-  scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x0b0b12, 0.7));
-  const key = new THREE.DirectionalLight(0xffffff, 2);
-  key.position.set(5, 10, 4);
+// The mission is simulated by vigibot-sim.js (the team's behaviours on a kinematic PiCar-B model);
+// this scene draws the course, the car and its sensors, and films the on-board camera for the cockpit.
+export function initRobot(canvas, onEvent = () => {}, { feed = null } = {}) {
+  const st = makeStage(canvas, { fov: 38 });
+  const { scene, camera, renderer } = st;
+  camera.far = 400; camera.layers.enable(1);
+  const BG = 0x070b12;
+  scene.fog = new THREE.Fog(BG, 26, 62);
+  scene.add(new THREE.HemisphereLight(0xe8f0ff, 0x1a1d24, 0.75));
+  const key = new THREE.DirectionalLight(0xffffff, 1.5);
+  key.position.set(-20, 40, 25);
   scene.add(key);
 
-  // floor
-  const grid = canvasTexture(128, 128, (g, w, h) => {
-    g.fillStyle = '#0b1019'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = 'rgba(120,170,220,.16)'; g.lineWidth = 2;
-    g.strokeRect(0, 0, w, h);
+  const sim = createSim();
+  const S = sim.st, C = sim.course;
+  const W3 = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
+
+  /* floor: light lab tiles (50 cm) */
+  const tiles = canvasTexture(256, 256, (g, w, h) => {
+    g.fillStyle = '#b4bac3'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '90,100,115'},${Math.random() * 0.05})`; g.fillRect(Math.random() * w, Math.random() * h, 3, 3); }
+    g.strokeStyle = 'rgba(70,80,95,.35)'; g.lineWidth = 3; g.strokeRect(0, 0, w, h);
   });
-  grid.wrapS = grid.wrapT = THREE.RepeatWrapping;
-  grid.repeat.set(30, 30);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), mat(0xffffff, { map: grid, roughness: 0.9 }));
-  floor.rotation.x = -Math.PI / 2;
+  tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;
+  tiles.repeat.set(200 / 5, 120 / 5);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 120), mat(0xffffff, { map: tiles, roughness: 0.85 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(60, 0, -20);
   scene.add(floor);
 
-  // course: one closed loop split into the 4 zones of the brief
-  const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-4.2, 0, -1.6), new THREE.Vector3(-1.5, 0, -3.0), new THREE.Vector3(1.8, 0, -2.7),
-    new THREE.Vector3(4.3, 0, -1.0), new THREE.Vector3(3.6, 0, 1.9), new THREE.Vector3(0.6, 0, 2.6),
-    new THREE.Vector3(-1.8, 0, 1.4), new THREE.Vector3(-4.3, 0, 1.3),
-  ], true, 'centripetal');
-  const ZONES = [
-    { name: 'IR LINE', start: 0.0, color: 0xdfe5ee, sensors: 'IR ×3 · black line' },
-    { name: 'OBSTACLES', start: 0.25, color: 0x4b5566, sensors: 'ultrasonic ranging' },
-    { name: 'CAMERA LINE', start: 0.5, color: 0xff3b4e, sensors: 'Pi camera · HSV red, 2 ROI' },
-    { name: 'LABYRINTH', start: 0.75, color: 0x4b5566, sensors: 'Pi camera · arrows + YOLO' },
-  ];
-  const zoneAt = (uu) => ZONES.reduce((z, cur) => (uu >= cur.start ? cur : z), ZONES[0]);
-  const SEG = 400, half = 0.09;
-  const pos = [], col = [], idx = [];
-  const c3 = new THREE.Color();
-  for (let i = 0; i <= SEG; i++) {
-    const u = i / SEG;
-    const p = curve.getPointAt(u % 1), tg = curve.getTangentAt(u % 1);
-    const nx = tg.z, nz = -tg.x;
-    pos.push(p.x + nx * half, 0.01, p.z + nz * half, p.x - nx * half, 0.01, p.z - nz * half);
-    c3.setHex(zoneAt(Math.min(u, 0.9999)).color);
-    col.push(c3.r, c3.g, c3.b, c3.r, c3.g, c3.b);
-    if (i < SEG) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-  }
-  const tapeGeo = new THREE.BufferGeometry();
-  tapeGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  tapeGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  tapeGeo.setIndex(idx);
-  scene.add(new THREE.Mesh(tapeGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
-
-  // zone markers painted on the floor
-  ZONES.forEach((z, i) => {
-    const tex = canvasTexture(512, 128, (g, w, h) => {
-      g.fillStyle = 'rgba(0,0,0,0)'; g.clearRect(0, 0, w, h);
-      g.font = '700 58px "JetBrains Mono", monospace'; g.fillStyle = 'rgba(230,237,246,.55)';
-      g.fillText(`Z${i + 1} · ${z.name}`, 8, 80);
+  /* tapes */
+  const ribbon = (pts, half, color, y = 0.006) => {
+    const pos = [], idx = [];
+    pts.forEach((p, i) => {
+      const nx = -Math.sin(p.th), ny = Math.cos(p.th);
+      pos.push(p.x + nx * half, y, -(p.y + ny * half), p.x - nx * half, y, -(p.y - ny * half));
+      if (i) { const a = (i - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
     });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
-    const p = curve.getPointAt(z.start + 0.03), tg = curve.getTangentAt(z.start + 0.03);
-    m.position.set(p.x + tg.z * 1.1, 0.02, p.z - tg.x * 1.1);
-    m.rotation.x = -Math.PI / 2;
-    m.rotation.z = Math.atan2(-tg.z, tg.x);
-    scene.add(m);
-  });
-
-  // robot
-  const robot = new THREE.Group();
-  robot.scale.setScalar(1.15);
-  scene.add(robot);
-  const dark = mat(0x2a303a, { metalness: 0.45, roughness: 0.4 });
-  const chassis = rbox(1.1, 0.22, 1.5, 0.06, dark);
-  chassis.position.y = 0.32;
-  robot.add(chassis);
-  const battery = box(0.7, 0.16, 0.5, mat(0x2f5fd0, { roughness: 0.4 }));
-  battery.position.set(0, 0.51, -0.25);
-  robot.add(battery);
-  const deck = box(1.04, 0.03, 1.36, new THREE.MeshPhysicalMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.28, roughness: 0.1, metalness: 0 }));
-  deck.position.y = 0.66;
-  robot.add(deck);
-  const brass = mat(0xc9a14a, { metalness: 1, roughness: 0.3 });
-  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
-    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.24, 8), brass);
-    s.position.set(sx * 0.44, 0.54, sz * 0.58);
-    robot.add(s);
-  });
-  // Raspberry Pi
-  const pi = box(0.56, 0.03, 0.85, mat(0x1d6b3c, { roughness: 0.5 }));
-  pi.position.set(0, 0.695, -0.1);
-  robot.add(pi);
-  const piParts = [[0.2, 0.06, 0.2, 0.05, -0.05, 0xc0c6ce], [0.16, 0.13, 0.2, -0.15, -0.42, 0xc0c6ce], [0.16, 0.13, 0.2, 0.15, -0.42, 0xc0c6ce], [0.08, 0.08, 0.5, -0.24, 0.0, 0x111111]];
-  piParts.forEach(([w, h, d, x, z, c]) => {
-    const p = box(w, h, d, mat(c, { metalness: c === 0x111111 ? 0 : 0.9, roughness: 0.3 }));
-    p.position.set(x, 0.71 + h / 2, z);
-    robot.add(p);
-  });
-  // wheels
-  const wheels = [];
-  for (const sx of [-1, 1]) {
-    const w = new THREE.Group();
-    const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.16, 28), mat(0x101114, { roughness: 0.9 }));
-    tire.rotation.z = Math.PI / 2;
-    w.add(tire);
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.17, 6), mat(0xffb259, { roughness: 0.4 }));
-    hub.rotation.z = Math.PI / 2;
-    w.add(hub);
-    w.position.set(sx * 0.66, 0.3, -0.25);
-    robot.add(w);
-    wheels.push(w);
-  }
-  const caster = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), mat(0xcfd6de, { metalness: 1, roughness: 0.2 }));
-  caster.position.set(0, 0.1, 0.55);
-  robot.add(caster);
-  // HC-SR04 ultrasonic sensor
-  const us = new THREE.Group();
-  us.add(box(0.7, 0.3, 0.04, mat(0x1f4fa8, { roughness: 0.5 })));
-  for (const sx of [-0.2, 0.2]) {
-    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.14, 24), mat(0xd5dae1, { metalness: 1, roughness: 0.3 }));
-    c.rotation.x = Math.PI / 2;
-    c.position.set(sx, 0, 0.08);
-    us.add(c);
-    const mesh = new THREE.Mesh(new THREE.CircleGeometry(0.1, 20), mat(0x1a1a1a));
-    mesh.position.set(sx, 0, 0.152);
-    us.add(mesh);
-  }
-  us.position.set(0, 0.48, 0.79);
-  robot.add(us);
-  // camera mast
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 8), dark);
-  mast.position.set(0, 0.93, 0.4);
-  robot.add(mast);
-  const cam = box(0.22, 0.16, 0.14, mat(0x111111));
-  cam.position.set(0, 1.2, 0.42);
-  cam.rotation.x = 0.35;
-  robot.add(cam);
-  const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.05, 16), mat(0x0a2a33, { emissive: 0x3ee6ff, emissiveIntensity: 0.8 }));
-  lens.rotation.x = Math.PI / 2 + 0.35;
-  lens.position.set(0, 1.17, 0.5);
-  robot.add(lens);
-  // vision cone
-  const coneGeo = new THREE.ConeGeometry(1.2, 2.4, 32, 1, true).translate(0, -1.2, 0).rotateX(-Math.PI / 2 + 0.5);
-  const cone = new THREE.Mesh(coneGeo, new THREE.MeshBasicMaterial({ color: 0x3ee6ff, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-  cone.position.set(0, 1.18, 0.48);
-  robot.add(cone);
-  // IR sensors (underside)
-  for (const sx of [-0.18, 0, 0.18]) {
-    const ir = glowSprite(0xff3355, 0.22);
-    ir.position.set(sx, 0.08, 0.68);
-    robot.add(ir);
-  }
-  const status = glowSprite(0x3ee6ff, 0.35);
-  status.position.set(0.22, 0.78, 0.25);
-  robot.add(status);
-  // ultrasonic ping ring
-  const ping = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.36, 40, 1, -0.8, 1.6), new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
-  ping.rotation.x = -Math.PI / 2;
-  ping.rotation.z = Math.PI / 2;
-  ping.position.set(0, 0.3, 0.85);
-  robot.add(ping);
-
-  // labyrinth arrow sign and the obstacle crate
-  const labelSprite = (text, bg) => {
-    const tex = canvasTexture(512, 96, (g, w, h) => {
-      g.fillStyle = bg; g.fillRect(0, 0, w, h);
-      g.fillStyle = '#06090f'; g.font = '700 50px "JetBrains Mono", monospace'; g.textBaseline = 'middle';
-      g.fillText(text, 18, h / 2 + 3);
-    });
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, opacity: 0 }));
-    s.scale.set(1.5, 0.28, 1);
-    return s;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mat(color, { roughness: 0.55, side: THREE.DoubleSide }));
+    scene.add(m); return m;
   };
-  const marks = [];
-  const addMark = (u, side, mesh, size, text, bg) => {
-    const p = curve.getPointAt(u), tg = curve.getTangentAt(u);
+  ribbon(C.lines[0].pts, 0.125, 0x111214);
+  ribbon(C.lines[1].pts, 0.1, 0xe0202e);
+  const rect = (r, color, y, map = null) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(r.l, r.w), mat(color, { roughness: 0.6, map }));
+    m.rotation.set(-Math.PI / 2, 0, r.th); m.position.set(r.x, y, -r.y);
+    scene.add(m); return m;
+  };
+  C.tapes.forEach((t) => rect(t, 0x1d4fd8, 0.012));
+  const checker = canvasTexture(64, 512, (g, w, h) => {
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 16; j++) { g.fillStyle = (i + j) % 2 ? '#111' : '#f4f4f4'; g.fillRect(i * w / 2, j * h / 16, w / 2, h / 16); }
+  });
+  rect(C.finish, 0xffffff, 0.012, checker);
+
+  // zone labels painted on the floor
+  const label = (txt, x, y, th) => {
+    const tex = canvasTexture(1024, 160, (g, w, h) => {
+      g.font = '700 92px "JetBrains Mono", monospace'; g.fillStyle = 'rgba(40,50,64,.55)'; g.textBaseline = 'middle';
+      g.fillText(txt, 10, h / 2);
+    });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+    m.rotation.set(-Math.PI / 2, 0, th); m.position.set(x, 0.01, -y); scene.add(m);
+  };
+  const side = (p, d) => [p.x - Math.sin(p.th) * d, p.y + Math.cos(p.th) * d];
+  { const p = C.lines[0].pts[20]; const [x, y] = side(p, -1.6); label('Z1 · IR LINE', x + 2.6, y, p.th); }
+  { const p = C.tapes[0]; const [x, y] = side(p, -1.8); label('Z2 · OBSTACLES', x + 4, y, p.th); }
+  { const p = C.tapes[1]; const [x, y] = side(p, -1.8); label('Z3 · CAMERA LINE', x + 4, y, p.th); }
+  { const l = C.legs[0]; label('Z4 · LABYRINTHE', l.x0 + Math.cos(l.th) * 4.5 + Math.sin(l.th) * 2.2, l.y0 + Math.sin(l.th) * 4.5 - Math.cos(l.th) * 2.2, l.th); }
+
+  /* crates */
+  const cardboard = canvasTexture(128, 128, (g, w, h) => {
+    g.fillStyle = '#b48650'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 300; i++) { g.fillStyle = `rgba(80,50,20,${Math.random() * 0.08})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 6); }
+    g.fillStyle = 'rgba(210,190,150,.8)'; g.fillRect(w * 0.42, 0, w * 0.16, h);
+  });
+  for (const c of C.crates) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(c.l, c.h, c.w), mat(0xffffff, { map: cardboard, roughness: 0.9 }));
+    m.position.set(c.x, c.h / 2, -c.y); m.rotation.y = c.th; scene.add(m);
+  }
+
+  /* labyrinth walls + arrow sheets */
+  const wallMat = mat(0xe9ecf0, { roughness: 0.8 });
+  const WH = 2.4;
+  const arrowTex = (dir) => canvasTexture(256, 180, (g, w, h) => {
+    g.fillStyle = '#f7f7f5'; g.fillRect(0, 0, w, h);
+    g.save(); if (dir === 'right') { g.translate(w, 0); g.scale(-1, 1); }
+    g.fillStyle = '#0d0d0f';
+    g.beginPath(); g.moveTo(40, 90); g.lineTo(110, 28); g.lineTo(110, 66); g.lineTo(215, 66); g.lineTo(215, 114); g.lineTo(110, 114); g.lineTo(110, 152); g.closePath(); g.fill();
+    g.restore();
+  });
+  const arrowQuads = [];
+  for (const w of C.walls) {
+    const L = Math.hypot(w.bx - w.ax, w.by - w.ay), a = Math.atan2(w.by - w.ay, w.bx - w.ax);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(L + 0.15, WH, 0.15), wallMat);
+    m.position.set((w.ax + w.bx) / 2, WH / 2, -(w.ay + w.by) / 2); m.rotation.y = a; scene.add(m);
+    if (w.arrow) {
+      // the sheet faces the corridor it closes
+      const leg = C.legs.find((l) => l.turn === w.arrow && Math.abs(Math.cos(l.th) * (w.ax - l.x0) + Math.sin(l.th) * (w.ay - l.y0) - (l.len + 3.5)) < 0.5);
+      const th = leg ? leg.th : a - Math.PI / 2;
+      const cx = (w.ax + w.bx) / 2 - Math.cos(th) * 0.09, cy = (w.ay + w.by) / 2 - Math.sin(th) * 0.09;
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.0), mat(0xffffff, { map: arrowTex(w.arrow), roughness: 0.7 }));
+      sheet.position.set(cx, 1.75, -cy); sheet.rotation.y = th - Math.PI / 2; scene.add(sheet);
+      // outline of the arrow in world space (texture x runs along the robot's right), for the cockpit overlay
+      const pts = [[40, 90], [110, 28], [110, 66], [215, 66], [215, 114], [110, 114], [110, 152]].map(([u, v]) => {
+        const r = ((w.arrow === 'right' ? 256 - u : u) / 256 - 0.5) * 1.4;
+        return [cx + Math.sin(th) * r, cy - Math.cos(th) * r, 1.75 + (0.5 - v / 180) * 1.0];
+      });
+      arrowQuads.push({ wall: w, pts });
+    }
+  }
+
+  /* the car (Adeept PiCar-B): origin = rear axle centre, +x forward, -z left */
+  const car = new THREE.Group(); scene.add(car);
+  const acrylic = mat(0x15171b, { roughness: 0.35, metalness: 0.2 });
+  const plate = rbox(2.55, 0.07, 1.15, 0.03, acrylic); plate.position.set(0.75, 0.42, 0); car.add(plate);
+  const deck = rbox(1.6, 0.06, 1.05, 0.03, acrylic); deck.position.set(0.35, 0.98, 0); car.add(deck);
+  const brass = mat(0xc9a14a, { metalness: 1, roughness: 0.3 });
+  for (const [x, z] of [[-0.3, -0.42], [-0.3, 0.42], [1.0, -0.42], [1.0, 0.42]]) { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.55, 8), brass); s.position.set(x, 0.7, z); car.add(s); }
+  const batt = rbox(1.1, 0.32, 0.5, 0.05, mat(0x22252b, { roughness: 0.6 })); batt.position.set(0.3, 0.62, 0); car.add(batt);
+  for (const z of [-0.12, 0.12]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.95, 16), mat(0x2f7de0, { roughness: 0.4 })); c.rotation.z = Math.PI / 2; c.position.set(0.3, 0.75, z); car.add(c); }
+  const pi = box(0.85, 0.04, 0.58, mat(0x1d6b3c, { roughness: 0.5 })); pi.position.set(0.3, 1.04, 0); car.add(pi);
+  const hat = box(0.82, 0.04, 0.56, mat(0x101318, { roughness: 0.5 })); hat.position.set(0.3, 1.2, 0); car.add(hat);
+  for (const [w, h, d, x, z] of [[0.2, 0.13, 0.17, -0.06, -0.18], [0.2, 0.13, 0.17, -0.06, 0.02], [0.2, 0.14, 0.2, -0.06, 0.2]]) { const b = box(w, h, d, mat(0xc0c6ce, { metalness: 0.9, roughness: 0.3 })); b.position.set(x, 1.12, z); car.add(b); }
+  const motor = box(0.45, 0.28, 0.7, mat(0xf2c230, { roughness: 0.5 })); motor.position.set(-0.05, 0.33, 0); car.add(motor);
+  // wheels
+  const tireM = mat(0x111214, { roughness: 0.9 }), hubM = mat(0xf2c230, { roughness: 0.4 });
+  const mkWheel = () => {
     const g = new THREE.Group();
-    g.position.set(p.x + tg.z * side, 0, p.z - tg.x * side);
-    g.add(mesh);
-    const bb = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(size.x + 0.15, size.y + 0.15, size.z + 0.15)),
-      new THREE.LineBasicMaterial({ color: new THREE.Color(bg), transparent: true, opacity: 0, depthTest: false }));
-    bb.position.y = size.y / 2;
-    g.add(bb);
-    const lab = labelSprite(text, bg);
-    lab.position.y = size.y + 0.35;
-    g.add(lab);
-    scene.add(g);
-    marks.push({ g, bb, lab, show: 0 });
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.26, 28), tireM); t.rotation.x = Math.PI / 2; g.add(t);
+    const h = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.27, 6), hubM); h.rotation.x = Math.PI / 2; g.add(h);
     return g;
   };
-
-  const arrowTex = canvasTexture(256, 256, (g, w, h) => {
-    g.fillStyle = '#f2f4f7'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#1b4fd1';
-    g.beginPath(); g.moveTo(40, 110); g.lineTo(150, 110); g.lineTo(150, 60); g.lineTo(220, 128); g.lineTo(150, 196); g.lineTo(150, 146); g.lineTo(40, 146); g.fill();
+  const wheels = [], fronts = [];
+  for (const [x, z, f] of [[0, -0.72, 0], [0, 0.72, 0], [1.5, -0.72, 1], [1.5, 0.72, 1]]) {
+    const pivot = new THREE.Group(); pivot.position.set(x, 0.33, z); car.add(pivot);
+    const w = mkWheel(); pivot.add(w); wheels.push(w); if (f) fronts.push(pivot);
+  }
+  const servo = box(0.4, 0.2, 0.22, mat(0x2b62c9, { roughness: 0.5 })); servo.position.set(1.5, 0.52, 0); car.add(servo);
+  // ultrasonic module on the nose
+  const us = new THREE.Group(); us.position.set(2.1, 0.62, 0); car.add(us);
+  us.add(box(0.05, 0.3, 0.72, mat(0x1f4fa8, { roughness: 0.5 })));
+  for (const z of [-0.19, 0.19]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.16, 24), mat(0xd5dae1, { metalness: 1, roughness: 0.3 })); c.rotation.z = Math.PI / 2; c.position.set(0.09, 0, z); us.add(c); }
+  // camera head on the pan-tilt bracket
+  const mast = box(0.12, 0.75, 0.12, acrylic); mast.position.set(1.72, 0.95, 0); car.add(mast);
+  const head = new THREE.Group(); head.position.set(1.75, 1.55, 0); car.add(head);
+  head.add(box(0.12, 0.38, 0.38, mat(0x1d6b3c, { roughness: 0.5 })));
+  const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.1, 16), mat(0x0b0c0f, { metalness: 0.6, roughness: 0.2 })); lens.rotation.z = Math.PI / 2; lens.position.x = 0.1; head.add(lens);
+  // IR tracker under the nose, with its three indicator LEDs
+  const irBoard = box(0.18, 0.04, 0.62, mat(0x1d3f8a)); irBoard.position.set(1.95, 0.12, 0); car.add(irBoard);
+  const irLeds = [-1, 0, 1].map((k) => {
+    const s = glowSprite(0xff2a3c, 0.26); s.position.set(1.95, 0.09, -k * 0.2); car.add(s); return s;
   });
-  const sign = new THREE.Group();
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.6, 8), dark);
-  post.position.y = 0.3; sign.add(post);
-  const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55), mat(0xffffff, { map: arrowTex, side: THREE.DoubleSide }));
-  panel.position.y = 0.8; sign.add(panel);
-  const SIGN_U = 0.86;
-  const signG = addMark(SIGN_U, -1.0, sign, new THREE.Vector3(0.55, 1.08, 0.1), 'arrow: RIGHT', '#3ee6ff');
-  { const p = curve.getPointAt(SIGN_U); signG.lookAt(p.x, 0, p.z); }
+  // WS2812 corner LEDs: turn signals / hazard lights
+  const leds = [[2.05, -0.5, 'left'], [2.05, 0.5, 'right'], [-0.55, -0.5, 'left'], [-0.55, 0.5, 'right']].map(([x, z, sd]) => {
+    const s = glowSprite(0xffa31a, 0.5); s.position.set(x, 0.5, z); s.userData.side = sd; car.add(s); return s;
+  });
 
-  const crate = rbox(0.6, 0.5, 0.6, 0.04, mat(0x8a6a3a, { roughness: 0.8 }));
-  crate.position.y = 0.25;
-  const OBST_U = 0.37;
-  addMark(OBST_U, 0, crate, new THREE.Vector3(0.6, 0.5, 0.6), 'US: 18 cm', '#ffd166');
-
-  // camera + layout
-  let camDist = 12.5;
-  st.onResize = (w, h) => { camDist = w / h < 1.15 ? 11.5 : 9.5; };
-
-  const len = curve.getLength();
-  const SIGMA = 0.9 / len, LAT = 1.1;
-  let u = 0.02, zone = null, calib = 0, lastKey = '', pingT = 0;
-  const p = new THREE.Vector3(), p2 = new THREE.Vector3(), tg = new THREE.Vector3(), fwd = new THREE.Vector3(), toObj = new THREE.Vector3();
-  const wrapDist = (a, b) => { let d = a - b; d -= Math.round(d); return d; };
-  // point on the track, shifted sideways around the obstacle
-  const pathAt = (uu, out) => {
-    uu = ((uu % 1) + 1) % 1;
-    curve.getPointAt(uu, out);
-    curve.getTangentAt(uu, tg);
-    const lat = LAT * Math.exp(-Math.pow(wrapDist(uu, OBST_U) / SIGMA, 2));
-    return out.set(out.x + tg.z * lat, 0, out.z - tg.x * lat);
+  /* sensor overlays (layer 1: shown in the 3D view, not in the robot's own camera) */
+  const ov = (o) => { o.traverse((c) => c.layers.set(1)); scene.add(o); return o; };
+  const beamGeo = new THREE.ConeGeometry(1, 1, 24, 1, true).translate(0, -0.5, 0).rotateZ(Math.PI / 2);
+  const beam = ov(new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide })));
+  const roiMat = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  const quadGeo = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(12), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; };
+  const roiLow = ov(new THREE.Mesh(quadGeo(), roiMat(0xff8c00))), roiHigh = ov(new THREE.Mesh(quadGeo(), roiMat(0xffe14d))), blueBand = ov(new THREE.Mesh(quadGeo(), roiMat(0x3b82f6)));
+  const frustum = ov(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(24), 3)), new THREE.LineBasicMaterial({ color: 0x3ee6ff, transparent: true, opacity: 0.35 })));
+  const setQuad = (mesh, cp, u0, u1, v0, v1) => {
+    const c = [[u0, v1], [u1, v1], [u1, v0], [u0, v0]].map(([u, v]) => unproject(cp, u, v));
+    if (c.some((p) => !p || Math.hypot(p.x - cp.x, p.y - cp.y) > 30)) { mesh.visible = false; return; }
+    mesh.visible = true;
+    const a = mesh.geometry.attributes.position;
+    c.forEach((p, i) => a.setXYZ(i, p.x, 0.02, -p.y)); a.needsUpdate = true; mesh.geometry.computeBoundingSphere();
   };
-  const camTilt = { 'IR LINE': 0.15, OBSTACLES: 0.1, 'CAMERA LINE': 0.6, LABYRINTH: 0.25 };
+
+  /* on-board camera → cockpit feed */
+  const fcam = new THREE.PerspectiveCamera(48.8, 4 / 3, 0.05, 80);
+  const FW = 320, FH = 240;
+  const rt = new THREE.WebGLRenderTarget(FW, FH);
+  rt.texture.colorSpace = THREE.SRGBColorSpace;
+  const px = new Uint8Array(FW * FH * 4);
+  const fctx = feed ? feed.getContext('2d', { willReadFrequently: true }) : null;
+  const img = fctx ? fctx.createImageData(FW, FH) : null;
+  const mask = fctx ? document.createElement('canvas') : null;
+  if (mask) { mask.width = FW; mask.height = FH; }
+  const mctx = mask ? mask.getContext('2d') : null, mimg = mctx ? mctx.createImageData(FW, FH) : null;
+  const aimFeed = (cp) => {
+    fcam.position.set(cp.x, cp.h, -cp.y);
+    const d = new THREE.Vector3(Math.cos(cp.th) * Math.cos(cp.tilt), Math.sin(cp.tilt), -Math.sin(cp.th) * Math.cos(cp.tilt));
+    fcam.lookAt(fcam.position.clone().add(d));
+  };
+  const drawFeed = (cp) => {
+    aimFeed(cp);
+    const fog = scene.fog; scene.fog = null; const bg = scene.background; scene.background = new THREE.Color(0x2a2f38);
+    renderer.setRenderTarget(rt); renderer.render(scene, fcam); renderer.setRenderTarget(null);
+    scene.fog = fog; scene.background = bg;
+    renderer.readRenderTargetPixels(rt, 0, 0, FW, FH, px);
+    const d = img.data, md = mimg.data, mode = S.step;
+    let reds = 0;
+    for (let y = 0; y < FH; y++) {
+      const src = (FH - 1 - y) * FW * 4, dst = y * FW * 4;
+      for (let x = 0; x < FW * 4; x += 4) {
+        const r = px[src + x], g = px[src + x + 1], b = px[src + x + 2];
+        // a little sensor noise
+        const n = (Math.random() - 0.5) * 10;   // sensor noise, ~camera exposure
+        d[dst + x] = r * 0.8 + n; d[dst + x + 1] = g * 0.8 + n; d[dst + x + 2] = b * 0.82 + n; d[dst + x + 3] = 255;
+        // HSV red mask (camera_line3.get_red_mask: H<10 or H>160, S>100, V>100)
+        const isRed = r > 100 && r > g * 1.8 && r > b * 1.8;
+        const v = isRed ? 255 : 0; if (isRed) reds++;
+        md[dst + x] = md[dst + x + 1] = md[dst + x + 2] = v; md[dst + x + 3] = 255;
+      }
+    }
+    fctx.putImageData(img, 0, 0);
+    const g = fctx;
+    g.font = '700 15px "JetBrains Mono", monospace'; g.lineWidth = 1;
+    const txt = (s, x, y, c) => { g.fillStyle = 'rgba(0,0,0,.55)'; g.fillText(s, x + 1, y + 1); g.fillStyle = c; g.fillText(s, x, y); };
+    if (mode === 'Camera Line' && S.cam) {
+      // the overlay camera_line3.process_frame draws on the frame
+      const L = (y, c) => { g.strokeStyle = c; g.beginPath(); g.moveTo(0, y); g.lineTo(FW, y); g.stroke(); };
+      L(FH * 0.7, '#ff8c00'); L(FH * 0.9, '#ff8c00'); L(FH * 0.2, '#ffff00'); L(FH * 0.4, '#ffff00');
+      g.strokeStyle = '#0000ff'; g.beginPath(); g.moveTo(FW / 2, 0); g.lineTo(FW / 2, FH); g.stroke();
+      const lo = S.cam.low && [S.cam.low.u * FW, S.cam.low.v * FH], hi = S.cam.high && [S.cam.high.u * FW, S.cam.high.v * FH];
+      if (lo && hi) { g.strokeStyle = '#ff00ff'; g.lineWidth = 2; g.beginPath(); g.moveTo(...lo); g.lineTo(...hi); g.stroke(); g.lineWidth = 1; }
+      for (const [p, c] of [[lo, '#00ff00'], [hi, '#00ffff']]) if (p) { g.fillStyle = c; g.beginPath(); g.arc(p[0], p[1], 4, 0, 7); g.fill(); }
+      const col = S.cam.dir.startsWith('URGENCE') ? '#ff6400' : S.cam.dir.startsWith('COUPE') ? '#ff3c96' : S.cam.dir === 'LIGNE PERDUE' ? '#ff3030' : '#00ff00';
+      txt(`STRAT: ${S.cam.dir}`, 8, 18, col);
+      txt(`Servo Delta: ${S.cam.delta}deg | Vitesse: ${S.cam.speed}%`, 8, FH - 9, '#ffffff');
+      // HSV mask thumbnail, computed from these pixels
+      mctx.putImageData(mimg, 0, 0);
+      g.fillStyle = '#000'; g.fillRect(FW - 86, 6, 80, 60); g.drawImage(mask, FW - 85, 7, 78, 58);
+      g.strokeStyle = 'rgba(255,255,255,.6)'; g.strokeRect(FW - 86.5, 6.5, 80, 60);
+      txt('mask HSV', FW - 84, 82, '#cfd6de');
+    } else if (mode === 'Line following' || mode === 'Obstacles') {
+      // final.py watches rows 450..480 for the blue tape that ends the zone
+      g.strokeStyle = S.blue > 400 ? '#3b82f6' : 'rgba(120,170,255,.7)'; g.setLineDash([4, 3]); g.strokeRect(1.5, FH * 0.9375, FW - 3, FH * 0.0625 - 1.5); g.setLineDash([]);
+      txt(`balise bleue : ${S.blue} px`, 8, FH * 0.93 - 4, S.blue > 400 ? '#60a5fa' : '#cfd6de');
+      txt(`IR ${S.ir.map((v) => (v ? '●' : '○')).join(' ')}  ${S.irAction}`, 8, 18, '#ffffff');
+      txt(`US ${S.distMm >= 4000 ? '> 4000' : S.distMm} mm`, 8, 33, S.emergency ? '#ff5050' : '#ffd166');
+    } else if (mode === 'Labyrinthe') {
+      txt(`US ${S.distMm >= 4000 ? '> 4000' : S.distMm} mm`, 8, 18, S.emergency ? '#ff5050' : '#ffd166');
+      if (S.arrow) {
+        const q = arrowQuads.find((a) => a.wall === S.arrow.wall);
+        const pts = q && q.pts.map(([x, y, z]) => project(cp, x, y, z));
+        if (pts && pts.every(Boolean)) {
+          g.strokeStyle = '#00ff00'; g.lineWidth = 3; g.beginPath();
+          pts.forEach((p, i) => (i ? g.lineTo(p.u * FW, p.v * FH) : g.moveTo(p.u * FW, p.v * FH))); g.closePath(); g.stroke(); g.lineWidth = 1;
+        }
+        txt(`flèche : ${S.arrow.dir === 'left' ? 'GAUCHE' : 'DROITE'}`, 8, FH - 9, '#00ff00');
+      }
+    }
+    return reds;
+  };
+
+  /* view */
+  const camPos = new THREE.Vector3(-14, 10, 9), camLook = new THREE.Vector3();
+  let wide = 1;
+  st.onResize = (w, h) => { wide = w / h; };
+  let hold = 0, lastStep = '', lastLog = 0, uiT = 0, feedT = 0;
+  const TIME_SCALE = 2;
+  if (reduceMotion) { while (S.step !== 'Camera Line' || S.stepT < 3.2) sim.step(0.05); }
+  const tmp = new THREE.Vector3();
 
   st.tick = (dt, t) => {
-    const ang = t * 0.07 + pointer.x * 0.35;
-    camera.position.set(Math.sin(ang) * camDist, camDist * 0.62 - pointer.y, Math.cos(ang) * camDist);
-    camera.lookAt(0, 0, 0);
+    if (S.done) { hold += dt; if (hold > 3.5) { sim.reset(); hold = 0; lastLog = 0; } }
+    else sim.step(dt * TIME_SCALE);
 
-    // state machine: entering a new zone triggers a short calibration stop
-    const z = zoneAt(u);
-    if (z !== zone) { if (zone) calib = 1.1; zone = z; }
-    calib = Math.max(0, calib - dt);
-    const dObs = wrapDist(u, OBST_U);
-    const slow = calib > 0 ? 0 : 1 - 0.4 * Math.exp(-Math.pow(dObs / SIGMA, 2));
-    u = (u + (dt * 1.0 * slow) / len) % 1;
-    pathAt(u, p);
-    pathAt(u + 0.004, p2);
-    const heading = Math.atan2(p2.x - p.x, p2.z - p.z);
-    robot.position.set(p.x, slow ? Math.abs(Math.sin(t * 9)) * 0.01 : 0, p.z);
-    robot.rotation.y = heading;
-    wheels.forEach((w) => (w.rotation.x += dt * 3.3 * slow));
-    // camera head tilts towards the floor for the camera zones
-    const tilt = camTilt[zone.name];
-    cam.rotation.x += (tilt - cam.rotation.x) * Math.min(1, dt * 4);
-    lens.rotation.x = Math.PI / 2 + cam.rotation.x;
+    // car pose
+    car.position.set(S.x, 0, -S.y); car.rotation.y = S.th;
+    const spin = S.v * dt * TIME_SCALE / 0.33;
+    wheels.forEach((w) => { w.rotation.z -= spin; });
+    fronts.forEach((f) => { f.rotation.y = (S.steer * 0.674 * Math.PI) / 180; });
+    head.rotation.z = ((S.camAngle - 90) * Math.PI) / 180;
+    irLeds.forEach((s, i) => { s.material.opacity = S.ir[i] ? 1 : 0.08; });
+    const blink = Math.floor(t * 3) % 2 === 0;
+    leds.forEach((s) => { s.material.opacity = (S.leds === 'hazard' || S.leds === s.userData.side) && blink ? 1 : 0; });
 
-    fwd.set(Math.sin(heading), 0, Math.cos(heading));
-    for (const o of marks) {
-      toObj.subVectors(o.g.position, robot.position);
-      const d = toObj.length();
-      const want = d < 3 && toObj.normalize().dot(fwd) > 0.35 ? 1 : 0;
-      o.show += (want - o.show) * Math.min(1, dt * 8);
-      o.bb.material.opacity = o.show;
-      o.lab.material.opacity = o.show;
-      o.bb.scale.setScalar(1 + (1 - o.show) * 0.3);
+    // ultrasonic beam: length = measured distance
+    const c = Math.cos(S.th), s = Math.sin(S.th);
+    const len = Math.min(S.distMm / 100, 6) - 0.05;
+    beam.position.set(S.x + c * 2.2, 0.62, -(S.y + s * 2.2)); beam.rotation.y = S.th;
+    beam.scale.set(len, Math.tan(0.13) * len, Math.tan(0.13) * len);
+    beam.material.color.setHex(S.emergency ? 0xff4d5e : 0xffd166);
+    beam.material.opacity = S.emergency ? 0.34 : 0.14;
+
+    // camera footprint: ROI bands on the floor (camera line), blue-tape band (IR / obstacles)
+    const cp = camPose(S);
+    const camLine = S.step === 'Camera Line', irZone = S.step === 'Line following' || S.step === 'Obstacles';
+    setQuad(roiLow, cp, 0, 1, 0.7, 0.9); setQuad(roiHigh, cp, 0, 1, 0.2, 0.4); setQuad(blueBand, cp, 0, 1, 0.9375, 1);
+    roiLow.material.opacity += ((camLine ? 0.28 : 0) - roiLow.material.opacity) * Math.min(1, dt * 6);
+    roiHigh.material.opacity = roiLow.material.opacity * 0.9;
+    blueBand.material.opacity += ((irZone ? 0.25 : 0) - blueBand.material.opacity) * Math.min(1, dt * 6);
+    {
+      const a = frustum.geometry.attributes.position, o = [cp.x, cp.h, -cp.y];
+      [[0, 1], [1, 1], [1, 0], [0, 0]].forEach(([u, v], i) => {
+        const g = unproject(cp, u, v);
+        const p = g && Math.hypot(g.x - cp.x, g.y - cp.y) < 12 ? [g.x, 0.02, -g.y] : (() => { aimFeed(cp); tmp.set((u - 0.5) * 2, (0.5 - v) * 2, 0.5).unproject(fcam).sub(fcam.position).normalize().multiplyScalar(6).add(fcam.position); return [tmp.x, tmp.y, tmp.z]; })();
+        a.setXYZ(i * 2, ...o); a.setXYZ(i * 2 + 1, ...p);
+      });
+      a.needsUpdate = true; frustum.geometry.computeBoundingSphere();
     }
 
-    let state = 'RUNNING';
-    if (calib > 0) state = 'CALIBRATING';
-    else if (Math.abs(dObs) < SIGMA * 1.8) state = 'AVOIDING';
-    const key = zone.name + state;
-    if (key !== lastKey) {
-      lastKey = key;
-      onEvent({ zone: zone.name, mode: state, sensors: zone.sensors });
-    }
+    // chase camera, raised over the labyrinth walls
+    const laby = S.step.includes('Labyrinthe') || S.done;
+    const back = laby ? 9 : 11, upH = laby ? 13 : 7.5, k = Math.min(1, dt * 1.6);
+    const side2 = pointer.x * 4;
+    tmp.set(S.x - c * back - s * side2, upH - pointer.y * 1.5, -(S.y - s * back + c * side2));
+    if (wide < 1.1) tmp.y += 3;
+    camPos.lerp(tmp, k);
+    camLook.lerp(tmp.set(S.x + c * 3, 0.5, -(S.y + s * 3)), Math.min(1, dt * 2.5));
+    camera.position.copy(camPos); camera.lookAt(camLook);
 
-    // ultrasonic ping in the obstacle zone, vision cone in the camera zones
-    const near = zone.name === 'OBSTACLES';
-    pingT += dt * (Math.abs(dObs) < SIGMA * 2.5 ? 2.5 : 0.8);
-    const ph = pingT % 1;
-    ping.material.opacity = near ? (1 - ph) * 0.9 : 0;
-    ping.scale.setScalar(1 + ph * 4);
-    status.material.opacity = calib > 0 ? 1 : Math.sin(t * 6) > 0 ? 1 : 0.2;
-    status.material.color.setHex(calib > 0 ? 0xffd166 : 0x3ee6ff);
-    const camZone = zone.name === 'CAMERA LINE' || zone.name === 'LABYRINTH';
-    cone.material.opacity += ((camZone ? 0.09 : 0.015) - cone.material.opacity) * Math.min(1, dt * 3);
+    // cockpit feed (~15 fps) and state
+    feedT += dt;
+    if (fctx && feedT > 1 / 15) { feedT = 0; drawFeed(cp); }
+    uiT += dt;
+    if (uiT > 0.1 || S.step !== lastStep) {
+      uiT = 0; lastStep = S.step;
+      const fresh = S.log.filter((l) => l.t > lastLog || (lastLog === 0 && l.t === 0));
+      if (fresh.length) lastLog = S.log[S.log.length - 1].t + 1e-6;
+      onEvent({
+        step: S.step, running: !S.done && Math.abs(S.speedCmd) > 0, done: S.done, log: S.log.slice(-6), fresh: fresh.length,
+        ir: S.ir, us: S.distMm, steer: Math.round(S.steer), speed: Math.round(Math.abs(S.speedCmd)) * Math.sign(S.dir), cam: S.camAngle, t: S.t,
+      });
+    }
   };
   return st;
 }

@@ -159,7 +159,7 @@ new IntersectionObserver(([e], o) => {
 }, { threshold: 0.5 }).observe(stack3d);
 
 /* ───────── featured projects ───────── */
-const VIZ_TITLE = { video: 'rviz2 · octomap · cutaway', robot: 'vigibot://sim · 4 zones', fpga: 'arty-a7 · reflex_top.vhd', automata: 'automata · recognise(word)', source: 'robot_nav_pot.py · mission 1 + 2', audio: 'esp32-fx · a2dp → i2s', comms: 'modulationlab · 5 mods × 4 codes · awgn' };
+const VIZ_TITLE = { video: 'rviz2 · octomap · cutaway', robot: 'vigibot · supervision · 192.168.4.1:5001', fpga: 'arty-a7 · reflex_top.vhd', automata: 'automata · recognise(word)', source: 'robot_nav_pot.py · mission 1 + 2', audio: 'esp32-fx · a2dp → i2s', comms: 'modulationlab · 5 mods × 4 codes · awgn' };
 // The source-seeking robot is shown on the screen of a (made-up) handheld gas detector.
 // The case is a still 3D render; the live screen is laid on top of it in perspective.
 // quad: screen corners (TL, TR, BR, BL) as fractions of the image, from the render.
@@ -302,6 +302,22 @@ function fitDevice(v, geo = DEVICE_GEO) {
   plane.style.setProperty('--gap', `${(P.gap / P.w) * pw}px`);
   plane.style.transform = quadMatrix(pw, ph, q);
 }
+// Vigibot: the team's Flask cockpit (work/final.py), served by the robot's hotspot
+const COCKPIT = `
+  <div class="vb-win vb-term" aria-hidden="true"><div class="vb-tb"><i></i><i></i><i></i><span>pi@vigibot: ~/work — python3 final.py</span></div><div class="vb-log"></div></div>
+  <div class="vb-win vb-browser" aria-hidden="true">
+    <div class="vb-tb"><i></i><i></i><i></i><span class="vb-addr">192.168.4.1:5001</span></div>
+    <div class="vb-page">
+      <h4>Cockpit Vigibot</h4>
+      <div class="vb-video"><canvas class="vb-feed" width="320" height="240"></canvas></div>
+      <div class="vb-status">
+        <div><span>Moteurs (running)</span><b data-k="run">--</b></div>
+        <div><span>Mode actif</span><b data-k="mode">--</b></div>
+      </div>
+      <div class="vb-btns"><span class="start">▶ START</span><span class="stop">■ STOP</span></div>
+      <div class="vb-btns modes"><span data-m="Line following">Line Following</span><span data-m="Obstacles">Obstacles</span><span data-m="Labyrinthe">Labyrinthe</span><span data-m="Camera Line">Camera Line</span></div>
+    </div>
+  </div>`;
 $('#featured').innerHTML = featured.map((p) => `
   <article class="feat ${featured.indexOf(p) % 2 ? 'reverse' : ''}" id="p-${p.id}">
     ${p.visual === 'source' ? DEVICE : p.visual === 'audio' ? PEDAL(p) : p.visual === 'comms' ? SCOPE(p) : p.visual === 'video' ? LAPTOP(p) : `<div class="feat-visual reveal" data-visual="${p.visual}">
@@ -311,7 +327,8 @@ $('#featured').innerHTML = featured.map((p) => `
         : p.gif ? `<img class="viz-gif" src="${p.gif}" alt="${esc(t(p.title))}" loading="lazy">`
         : p.visual === 'automata' ? '<svg class="viz" viewBox="0 0 400 300"></svg>' : '<canvas></canvas>'}
       ${p.gif ? '' : '<div class="viz-hud"></div>'}
-      ${p.visual === 'robot' || p.visual === 'fpga' ? '<span class="viz-hint" data-i18n="projects.live3d"></span>' : ''}
+      ${p.visual === 'robot' ? COCKPIT : ''}
+      ${p.visual === 'fpga' ? '<span class="viz-hint" data-i18n="projects.live3d"></span>' : ''}
     </div>`}
     <div class="feat-text reveal"></div>
   </article>`).join('');
@@ -822,7 +839,7 @@ if (mapCanvas) initMarauder(mapCanvas);
 
 // 3D scenes (Three.js from CDN). Wait for fonts so canvas labels render correctly.
 const fontsReady = Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 1500))]);
-fontsReady.then(() => import('./three-scenes.js?v=20261024')).then((m) => {
+fontsReady.then(() => import('./three-scenes.js?v=20261210b')).then((m) => {
   const safe = (fn) => { try { fn(); } catch (err) { console.warn('[3D]', err); } };
   safe(() => m.initHero($('#hero-canvas')));
   const fv = visual('fpga');
@@ -841,11 +858,25 @@ fontsReady.then(() => import('./three-scenes.js?v=20261024')).then((m) => {
   }
   const rv = visual('robot');
   if (rv) {
-    safe(() => m.initRobot($('canvas', rv), (s) => hud($('.viz-hud', rv), [
-      ['zone', s.zone, 'ok'],
-      ['state', s.mode, s.mode === 'RUNNING' ? 'v' : 'warn'],
-      ['sensors', s.sensors],
-    ])));
+    const logEl = $('.vb-log', rv), run = $('[data-k="run"]', rv), mode = $('[data-k="mode"]', rv), modes = $$('.vb-btns.modes span', rv);
+    const lvl = (l) => (l.lvl === 'WARNING' ? 'warn' : l.text.includes('CALIBRATION_OK') || l.text.includes('✓') ? 'ok' : '');
+    const ZONE = { 'Calibration Obstacles': 'Line following', 'Calibration Ligne Rouge': 'Obstacles', 'Calibration Labyrinthe': 'Camera Line' };
+    let shown = '';
+    safe(() => m.initRobot($('canvas', rv), (s) => {
+      hud($('.viz-hud', rv), [
+        ['IR', s.ir.map((v) => (v ? '●' : '○')).join(' '), s.ir.some(Boolean) ? 'v' : 'warn'],
+        ['US', s.us >= 4000 ? '> 4 m' : `${s.us} mm`, s.us < 350 ? 'bad' : 'v'],
+        [lang === 'fr' ? 'direction' : 'steering', `${s.steer > 0 ? '+' : ''}${s.steer}°`],
+        [lang === 'fr' ? 'moteur' : 'motor', `${s.speed}%`],
+      ]);
+      const running = !s.done && !s.step.startsWith('Calibration');   // final.py: running = not is_calibration
+      run.textContent = running ? 'True' : 'False';
+      run.className = running ? 'on' : '';
+      mode.textContent = s.step;
+      modes.forEach((b) => b.classList.toggle('active', b.dataset.m === (ZONE[s.step] || s.step)));
+      const html = s.log.slice(-5).map((l) => `<div class="${lvl(l)}">${esc(l.text)}</div>`).join('');
+      if (html !== shown) { shown = html; logEl.innerHTML = html; }
+    }, { feed: $('.vb-feed', rv) }));
   }
 }).catch((err) => {
   console.warn('3D disabled:', err);
