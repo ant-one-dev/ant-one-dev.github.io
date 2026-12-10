@@ -429,8 +429,9 @@ export const logos = {
   ambassadair: { src: 'assets/logos/ambassadair.png', name: 'Ambassadair Academy' },
   sfe: { src: 'assets/logos/sfe.jpg', name: 'Solidarity For Earth (SFE)' },
   ice: { src: 'assets/logos/ice-efrei.png', name: 'ICE EFREI' },
+  masterdev: { src: 'assets/logos/masterdev-france.svg', name: 'Master Dev France', light: true }, // yellow D: darker in grayscale
 };
-export const logoStrip = ['efrei', 'efreilab', 'ice', 'concordia', 'sfe', 'darty', 'carrefour', 'saintdo', 'academica', 'ambassadair'];
+export const logoStrip = ['efrei', 'efreilab', 'ice', 'concordia', 'sfe', 'darty', 'carrefour', 'saintdo', 'academica', 'ambassadair', 'masterdev'];
 
 // type: 'edu' | 'work' | 'asso' | 'award' | 'next'
 // logo: key of `logos`, or icon: 'next' | 'chip' | 'trophy' when there is no official logo
@@ -457,7 +458,7 @@ export const timeline = [
   { date: L('août – déc. 2025', 'Aug – Dec 2025'), type: 'edu', logo: 'concordia',
     title: L('Semestre d’échange', 'Academic exchange semester'), org: L('Concordia University · Montréal, Canada', 'Concordia University · Montréal, Canada'),
     desc: L('Semestre d’échange universitaire au Canada.', 'International exchange semester in Canada.') },
-  { date: '2025', type: 'award', icon: 'trophy',
+  { date: '2025', type: 'award', logo: 'masterdev',
     title: 'Masterdev France', org: L('Épreuve nationale de programmation', 'National programming competition'),
     desc: L('Participation au concours national de programmation.', 'Took part in the French national programming contest.') },
   { date: '2024 – 2025', type: 'award', logo: 'efrei',
