@@ -493,7 +493,8 @@ export function initSource(canvas, onState, { top = 46 } = {}) {
   function layout() {
     if (!W || !data) return;
     const s = Math.min((H - TOP - PAD) / 50, (W - 2 * PAD) / 50);
-    base = geo = { s, ox: Math.max(PAD, (W - 50 * s) * 0.18), oy: TOP + (H - TOP - PAD - 50 * s) / 2 };
+    const spare = W - 50 * s;
+    base = geo = { s, ox: spare > 170 ? spare * 0.18 : PAD, oy: TOP + (H - TOP - PAD - 50 * s) / 2 };
     buildField();
     resetFog();
   }
@@ -615,20 +616,22 @@ export function initSource(canvas, onState, { top = 46 } = {}) {
         }
         ctx.restore();
       });
-      // legend
-      ctx.save();
-      ctx.font = '500 10px "JetBrains Mono", monospace';
-      ctx.globalAlpha = Math.min(1, Math.max(0, (phaseT - SRC_DRAW0) / 0.5)) * 0.7;
-      ctx.fillStyle = '#06090f';
-      ctx.beginPath(); ctx.roundRect(W - PAD - 92, TOP - 2, 88, 14 + lv.length * 18, 6); ctx.fill();
-      lv.forEach((c, i) => {
-        const a = Math.min(1, Math.max(0, (phaseT - SRC_DRAW0 - i * 0.8) / 0.5));
-        ctx.globalAlpha = a;
-        const x = W - PAD - 84, y = TOP + 8 + i * 18;
-        ctx.fillStyle = SRC_LEVEL_COL[c.level]; ctx.fillRect(x, y, 14, 3);
-        ctx.fillStyle = '#b3bdcc'; ctx.fillText(`${isFr() ? 'nuage' : 'cloud'} ${c.level}`, x + 20, y + 5);
-      });
-      ctx.restore();
+      // legend, only when there is room for it next to the map
+      if (px(25) < W - PAD - 92) {
+        ctx.save();
+        ctx.font = '500 10px "JetBrains Mono", monospace';
+        ctx.globalAlpha = Math.min(1, Math.max(0, (phaseT - SRC_DRAW0) / 0.5)) * 0.7;
+        ctx.fillStyle = '#06090f';
+        ctx.beginPath(); ctx.roundRect(W - PAD - 92, TOP - 2, 88, 14 + lv.length * 18, 6); ctx.fill();
+        lv.forEach((c, i) => {
+          const a = Math.min(1, Math.max(0, (phaseT - SRC_DRAW0 - i * 0.8) / 0.5));
+          ctx.globalAlpha = a;
+          const x = W - PAD - 84, y = TOP + 8 + i * 18;
+          ctx.fillStyle = SRC_LEVEL_COL[c.level]; ctx.fillRect(x, y, 14, 3);
+          ctx.fillStyle = '#b3bdcc'; ctx.fillText(`${isFr() ? 'nuage' : 'cloud'} ${c.level}`, x + 20, y + 5);
+        });
+        ctx.restore();
+      }
     }
 
     // trail, coloured by mode, recent part brighter

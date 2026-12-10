@@ -1,6 +1,6 @@
 import { profile, featured, projects, stack, timeline, logos, logoStrip } from './data.js?v=20261210c';
 import { UI } from './i18n.js?v=20261106c';
-import { initAutomata, initSource, initMarauder } from './visuals2d.js?v=20261210f';
+import { initAutomata, initSource, initMarauder } from './visuals2d.js?v=20261210i';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -160,22 +160,61 @@ new IntersectionObserver(([e], o) => {
 
 /* ───────── featured projects ───────── */
 const VIZ_TITLE = { video: 'rviz2 · octomap · cutaway', robot: 'vigibot://sim · 4 zones', fpga: 'arty-a7 · reflex_top.vhd', automata: 'automata · recognise(word)', source: 'robot_nav_pot.py · mission 1 + 2', audio: 'esp32-fx · a2dp → i2s', comms: 'modulationlab · 5 mods × 4 codes · awgn' };
-// the source-seeking robot is shown on the screen of a (made-up) handheld gas detector
+// The source-seeking robot is shown on the screen of a (made-up) handheld gas detector.
+// The case is a still 3D render; the live screen is laid on top of it in perspective.
+// quad: screen corners (TL, TR, BR, BL) as fractions of the image, from the render.
+const DEVICE_GEO = {
+  img: 'assets/projects/pollutrack-3.webp?v=20261210b',
+  quad: [[0.12813, 0.3051], [0.8636, 0.3051], [0.85425, 0.82858], [0.1377, 0.82858]],
+  led: [0.83655, 0.23198],
+  plane: { w: 3.56, h: 2.2, screenW: 3.2, gap: 0.16 },
+};
 const DEVICE = `
     <div class="feat-visual device reveal" data-visual="source" data-state="search">
-      <span class="dv-bump tl"></span><span class="dv-bump tr"></span><span class="dv-bump bl"></span><span class="dv-bump br"></span>
-      <span class="dv-screw tl"></span><span class="dv-screw tr"></span><span class="dv-screw bl"></span><span class="dv-screw br"></span>
-      <div class="dv-head">
-        <span class="dv-brand">POLLUTRACK<b>-3</b></span>
-        <span class="dv-model">ST2ROB · 50 × 50 m</span>
-        <span class="dv-led"><i></i><em></em></span>
-      </div>
-      <div class="dv-body">
+      <img class="dv-img" src="${DEVICE_GEO.img}" alt="" loading="lazy">
+      <span class="dv-led" style="left:${DEVICE_GEO.led[0] * 100}%;top:${DEVICE_GEO.led[1] * 100}%"></span>
+      <div class="dv-plane">
         <div class="dv-screen"><canvas></canvas><div class="viz-hud"></div></div>
         <div class="dv-bar" aria-hidden="true">${'<i></i>'.repeat(10)}</div>
       </div>
-      <div class="dv-foot" aria-hidden="true"><span class="dv-btn">▲</span><span class="dv-btn">▼</span><span class="dv-btn ok">OK</span><span class="dv-grip"></span></div>
     </div>`;
+// CSS matrix3d that maps the rectangle w×h onto the quad (projective transform)
+function quadMatrix(w, h, q) {
+  const src = [[0, 0], [w, 0], [w, h], [0, h]];
+  const A = [], b = [];
+  src.forEach(([x, y], k) => {
+    const [u, v] = q[k];
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+    A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+  });
+  // Gaussian elimination
+  for (let c = 0; c < 8; c++) {
+    let p = c;
+    for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]]; [b[c], b[p]] = [b[p], b[c]];
+    for (let r = 0; r < 8; r++) {
+      if (r === c) continue;
+      const f = A[r][c] / A[c][c];
+      for (let k = c; k < 8; k++) A[r][k] -= f * A[c][k];
+      b[r] -= f * b[c];
+    }
+  }
+  const H = b.map((v, k) => v / A[k][k]);
+  return `matrix3d(${H[0]},${H[3]},0,${H[6]},${H[1]},${H[4]},0,${H[7]},0,0,1,0,${H[2]},${H[5]},0,1)`;
+}
+function fitDevice(v) {
+  const plane = $('.dv-plane', v), { quad, plane: P } = DEVICE_GEO;
+  const W = v.clientWidth, H = v.clientHeight;
+  if (!W || !H) return;
+  const q = quad.map(([x, y]) => [x * W, y * H]);
+  const pw = Math.round(Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]));   // local size ≈ on-screen size
+  const ph = Math.round(pw * P.h / P.w);
+  plane.style.width = `${pw}px`;
+  plane.style.height = `${ph}px`;
+  plane.style.setProperty('--screen-w', `${(P.screenW / P.w) * 100}%`);
+  plane.style.setProperty('--gap', `${(P.gap / P.w) * pw}px`);
+  plane.style.transform = quadMatrix(pw, ph, q);
+}
 $('#featured').innerHTML = featured.map((p) => `
   <article class="feat ${featured.indexOf(p) % 2 ? 'reverse' : ''}" id="p-${p.id}">
     ${p.visual === 'source' ? DEVICE : `<div class="feat-visual reveal" data-visual="${p.visual}">
@@ -603,10 +642,9 @@ const visual = (name) => $(`.feat-visual[data-visual="${name}"]`);
 {
   const v = visual('source');
   const bars = v ? $$('.dv-bar i', v) : [];
-  const led = v && $('.dv-led em', v);
+  if (v) { fitDevice(v); new ResizeObserver(() => fitDevice(v)).observe(v); }
   if (v) initSource($('canvas', v), (s) => {
     v.dataset.state = s.done ? 'found' : 'search';
-    led.textContent = s.done ? 'SOURCE ✓' : (lang === 'fr' ? 'RECHERCHE' : 'SEARCHING');
     const n = Math.round(Math.min(1, Math.max(0, (s.value + 10) / 323)) ** 2 * 10);
     bars.forEach((b, i) => b.classList.toggle('on', 9 - i < n));
     hud($('.viz-hud', v), [

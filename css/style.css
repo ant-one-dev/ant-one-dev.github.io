@@ -412,7 +412,6 @@ p { margin: 0 0 1em; }
 .viz-hud .ok { color: var(--green); }
 .viz-hud .bad { color: var(--pink); }
 .viz-hud .warn { color: var(--gold); }
-.feat-visual[data-visual="source"] .viz-hud { left: auto; right: 14px; min-width: 0; }
 .viz-hint { position: absolute; right: 14px; bottom: 14px; z-index: 2; font: .68rem var(--f-mono); color: var(--dim); }
 .feat-year { font: 500 .8rem var(--f-mono); color: var(--cyan); letter-spacing: .1em; }
 .feat h3 { font-size: clamp(1.8rem, 3.4vw, 2.6rem); font-weight: 700; margin: 8px 0 6px; }
@@ -725,74 +724,47 @@ p { margin: 0 0 1em; }
   .reveal { opacity: 1; transform: none; }
 }
 
-/* ───────── Source-seeking robot: handheld gas detector ───────── */
+/* ───────── Source-seeking robot: handheld gas detector (3D render + live screen) ───────── */
 .feat-visual.device {
-  display: flex; flex-direction: column; gap: 8px;
-  padding: 14px 16px 10px;
-  border-radius: 26px;
-  border: 1px solid #2c3442;
-  background:
-    linear-gradient(160deg, rgba(255, 255, 255, .06), transparent 35%),
-    linear-gradient(180deg, #1a2029, #0e1218);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 -2px 0 rgba(0, 0, 0, .5), 0 40px 100px -50px rgba(255, 138, 61, .35);
+  aspect-ratio: 1032 / 871;
+  background: none; border: 0; box-shadow: none; overflow: visible; border-radius: 0;
 }
 .feat-visual.device::after { display: none; }
-.dv-bump { position: absolute; width: 34px; height: 34px; border: 6px solid #ff8a3d; pointer-events: none; z-index: 3; }
-.dv-bump.tl { top: -1px; left: -1px; border-right: 0; border-bottom: 0; border-top-left-radius: 26px; }
-.dv-bump.tr { top: -1px; right: -1px; border-left: 0; border-bottom: 0; border-top-right-radius: 26px; }
-.dv-bump.bl { bottom: -1px; left: -1px; border-right: 0; border-top: 0; border-bottom-left-radius: 26px; }
-.dv-bump.br { bottom: -1px; right: -1px; border-left: 0; border-top: 0; border-bottom-right-radius: 26px; }
-.dv-screw {
-  position: absolute; width: 8px; height: 8px; border-radius: 50%; z-index: 3;
-  background: radial-gradient(circle at 35% 35%, #9aa4b3, #3b4350 70%);
-  box-shadow: 0 0 0 1px #0a0d12;
+.dv-img {
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+  filter: drop-shadow(0 28px 34px rgba(0, 0, 0, .55)) drop-shadow(0 0 60px rgba(255, 110, 30, .12));
+  pointer-events: none; user-select: none;
 }
-.dv-screw::after { content: ''; position: absolute; left: 1px; right: 1px; top: 3.5px; height: 1px; background: #1b2028; transform: rotate(35deg); }
-.dv-screw.tl { top: 16px; left: 16px; } .dv-screw.tr { top: 16px; right: 16px; }
-.dv-screw.bl { bottom: 14px; left: 16px; } .dv-screw.br { bottom: 14px; right: 16px; }
-.dv-head { display: flex; align-items: center; gap: 12px; padding: 0 26px; min-height: 22px; }
-.dv-brand { font: 700 .82rem var(--f-display); letter-spacing: .14em; color: #d8dee8; }
-.dv-brand b { color: #ff8a3d; }
-.dv-model { font: 500 .62rem var(--f-mono); color: var(--dim); letter-spacing: .08em; }
-.dv-led { margin-left: auto; display: flex; align-items: center; gap: 8px; font: 600 .64rem var(--f-mono); letter-spacing: .12em; color: #ffb27a; }
-.dv-led em { font-style: normal; }
-.dv-led i { width: 9px; height: 9px; border-radius: 50%; background: #ff8a3d; box-shadow: 0 0 8px #ff8a3d, 0 0 2px #fff inset; animation: dv-blink 1s steps(2, jump-none) infinite; }
-.device[data-state="found"] .dv-led { color: var(--green); }
-.device[data-state="found"] .dv-led i { background: var(--green); box-shadow: 0 0 10px var(--green), 0 0 2px #fff inset; animation: none; }
-@keyframes dv-blink { 50% { opacity: .25; } }
-.dv-body { flex: 1; min-height: 0; display: flex; gap: 10px; }
+.dv-plane {
+  position: absolute; left: 0; top: 0; transform-origin: 0 0;
+  display: flex; gap: var(--gap, 6px);
+}
 .dv-screen {
-  position: relative; flex: 1; min-width: 0; border-radius: 12px; overflow: hidden;
+  position: relative; width: var(--screen-w, 90%); height: 100%; overflow: hidden;
   background: #070b12;
-  border: 1px solid #05070a;
-  box-shadow: inset 0 0 0 1px rgba(148, 180, 220, .08), inset 0 6px 18px rgba(0, 0, 0, .7), 0 1px 0 rgba(255, 255, 255, .06);
 }
 .dv-screen::after {
+  /* glass reflection */
   content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 3;
-  background: linear-gradient(125deg, rgba(255, 255, 255, .07) 0%, rgba(255, 255, 255, 0) 32%);
+  background: linear-gradient(118deg, rgba(255, 255, 255, .10) 0%, rgba(255, 255, 255, .02) 28%, transparent 29%);
 }
-.dv-screen .viz-hud { right: 10px; bottom: 10px; padding: 8px 10px; font-size: .68rem; gap: 2px; }
-.dv-bar {
-  width: 16px; display: flex; flex-direction: column; gap: 3px; padding: 4px 3px;
-  border-radius: 6px; background: #080b10; box-shadow: inset 0 2px 6px rgba(0, 0, 0, .8);
-}
-.dv-bar i { flex: 1; border-radius: 2px; background: #1a2029; transition: background .2s, box-shadow .2s; }
+.dv-screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.dv-screen .viz-hud { right: 8px; bottom: 8px; left: auto; min-width: 0; padding: 6px 8px; font-size: .62rem; gap: 1px; }
+.dv-bar { flex: 1; display: flex; flex-direction: column; gap: 3px; padding: 3px 2px; background: #05070b; }
+.dv-bar i { flex: 1; border-radius: 1px; background: #161b23; transition: background .2s, box-shadow .2s; }
 .dv-bar i:nth-child(-n+3).on { background: #ff5c8a; box-shadow: 0 0 6px #ff5c8a; }
 .dv-bar i:nth-child(n+4):nth-child(-n+6).on { background: #ffd166; box-shadow: 0 0 6px #ffd166; }
 .dv-bar i:nth-child(n+7).on { background: #4ade80; box-shadow: 0 0 6px #4ade80; }
-.dv-foot { display: flex; align-items: center; gap: 8px; padding: 0 22px; height: 20px; }
-.dv-btn {
-  min-width: 26px; height: 16px; padding: 0 6px; border-radius: 8px; display: grid; place-items: center;
-  font: 700 .55rem var(--f-mono); color: #8692a6;
-  background: linear-gradient(180deg, #2a313d, #1a1f27); box-shadow: 0 1px 0 rgba(255, 255, 255, .08) inset, 0 2px 3px rgba(0, 0, 0, .5);
+.dv-led {
+  position: absolute; width: 1.5%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%;
+  background: #ff8a3d; box-shadow: 0 0 8px 2px #ff8a3d, 0 0 2px #fff inset;
+  animation: dv-blink 1s steps(2, jump-none) infinite;
 }
-.dv-btn.ok { color: #ff8a3d; }
-.dv-grip { margin-left: auto; width: 70px; height: 10px; background: repeating-linear-gradient(90deg, #252c37 0 2px, transparent 2px 6px); border-radius: 2px; }
+.device[data-state="found"] .dv-led { background: #4ade80; box-shadow: 0 0 10px 3px #4ade80, 0 0 2px #fff inset; animation: none; }
+@keyframes dv-blink { 50% { opacity: .2; } }
 @media (max-width: 520px) {
-  .feat-visual.device { padding: 12px 12px 8px; gap: 6px; border-radius: 22px; }
-  .dv-model { display: none; }
-  .dv-bar { width: 10px; padding: 3px 2px; gap: 2px; }
-  .dv-head { padding: 0 22px; }
-  .dv-screen .viz-hud { font-size: .6rem; padding: 6px 8px; }
+  .dv-screen .viz-hud { font-size: .52rem; padding: 4px 6px; right: 5px; bottom: 5px; }
+  .dv-screen .viz-hud div:nth-child(n+3) { display: none; }
+  .dv-bar { gap: 2px; padding: 2px 1px; }
 }
-@media (prefers-reduced-motion: reduce) { .dv-led i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .dv-led { animation: none; } }
