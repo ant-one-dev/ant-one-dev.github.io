@@ -40,14 +40,17 @@ body {
   overflow-x: hidden;
 }
 body::before {
-  /* PCB pattern: coloured traces, vias and pads, fading towards the edges */
+  /* PCB: coloured traces, vias, chips and pads, fading towards the edges */
   content: '';
   position: fixed; inset: 0;
+  /* one large generated board (assets/bg-pcb.svg), so the pattern never repeats */
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320' viewBox='0 0 320 320' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E %3Cg stroke='%233ee6ff' stroke-width='1.6' opacity='.85'%3E%3Cpath d='M0 40H70L95 65H190L210 45H320'/%3E%3Cpath d='M0 52H64L89 77H150'/%3E%3Ccircle cx='150' cy='77' r='4'/%3E%3C/g%3E %3Cg stroke='%238b7bff' stroke-width='1.6' opacity='.8'%3E%3Cpath d='M40 320V250L65 225V150L45 130V0'/%3E%3Cpath d='M52 320V256L77 231V190'/%3E%3Ccircle cx='77' cy='190' r='4'/%3E%3C/g%3E %3Cg stroke='%23e2a052' stroke-width='1.6' opacity='.8'%3E%3Cpath d='M320 210H250L230 230H140L120 250H0'/%3E%3Cpath d='M320 222H256L236 242H200'/%3E%3Ccircle cx='200' cy='242' r='4'/%3E%3C/g%3E %3Cg stroke='%234ade80' stroke-width='1.4' opacity='.75'%3E%3Cpath d='M260 0V60L240 80V140L265 165H320'/%3E%3Ccircle cx='240' cy='110' r='3.5'/%3E%3C/g%3E %3Cg stroke='%23ff5c8a' stroke-width='1.4' opacity='.7'%3E%3Cpath d='M120 320V290L150 260'/%3E%3Cpath d='M180 170H210L230 190'/%3E%3Ccircle cx='150' cy='260' r='3.5'/%3E%3Ccircle cx='230' cy='190' r='3.5'/%3E%3C/g%3E %3Cg fill='%233ee6ff' stroke='none' opacity='.7'%3E%3Crect x='160' y='118' width='34' height='34' rx='3' fill='none' stroke='%238d9aae' stroke-width='1.2'/%3E%3Crect x='154' y='124' width='5' height='3'/%3E%3Crect x='154' y='132' width='5' height='3'/%3E%3Crect x='154' y='140' width='5' height='3'/%3E%3Crect x='195' y='124' width='5' height='3'/%3E%3Crect x='195' y='132' width='5' height='3'/%3E%3Crect x='195' y='140' width='5' height='3'/%3E%3C/g%3E %3Cg fill='%23e2a052' opacity='.8'%3E%3Ccircle cx='290' cy='290' r='2.5'/%3E%3Ccircle cx='20' cy='180' r='2.5'/%3E%3Ccircle cx='110' cy='20' r='2.5'/%3E%3Ccircle cx='300' cy='120' r='2.5'/%3E%3C/g%3E %3C/svg%3E"),
+    url("../assets/bg-pcb.svg"),
     linear-gradient(rgba(120, 170, 220, 0.03) 1px, transparent 1px),
     linear-gradient(90deg, rgba(120, 170, 220, 0.03) 1px, transparent 1px);
-  background-size: 320px 320px, 32px 32px, 32px 32px;
+  background-size: cover, 32px 32px, 32px 32px;
+  background-position: center, 0 0, 0 0;
+  background-repeat: no-repeat, repeat, repeat;
   opacity: .3;
   mask-image: radial-gradient(ellipse 110% 95% at 50% 45%, #000 45%, transparent 100%);
   -webkit-mask-image: radial-gradient(ellipse 110% 95% at 50% 45%, #000 45%, transparent 100%);
