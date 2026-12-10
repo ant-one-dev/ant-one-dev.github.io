@@ -1,4 +1,4 @@
-import { profile, featured, projects, stack, timeline, logos, logoStrip } from './data.js?v=20261210k';
+import { profile, featured, projects, stack, timeline, logos, logoStrip } from './data.js?v=20261210l';
 import { UI } from './i18n.js?v=20261106c';
 import { initAutomata, initSource, initMarauder } from './visuals2d.js?v=20261210i';
 
@@ -209,7 +209,8 @@ const PEDAL_GEO = {
   aspect: [566, 1300],
   quad: [[0.13558, 0.07964], [0.86442, 0.07964], [0.85747, 0.33138], [0.14253, 0.33138]],
   leds: [[0.12969, 0.34811], [0.87031, 0.34811]],
-  knob: { src: 'assets/projects/audiofx-pedal-knob.webp?v=20261210a', box: [0.13134, 0.59328, 0.29263, 0.13641], n: 72, cols: 12, rows: 6 },
+  // the sheet only holds frames f0..f1 of the 72 rendered angles (the range the demo uses)
+  knob: { src: 'assets/projects/audiofx-pedal-knob.webp?v=20261210b', box: [0.13134, 0.59328, 0.29263, 0.13641], n: 72, f0: 17, f1: 57, cols: 8, rows: 6 },
   btnSrc: 'assets/projects/audiofx-pedal-btn.webp?v=20261210a',
   buttons: [[0.197, 0.38114, 0.15783, 0.07222], [0.64516, 0.38114, 0.15783, 0.07222], [0.19931, 0.47442, 0.15668, 0.07222], [0.64401, 0.47442, 0.15668, 0.07222]],
   plane: { w: 1.25, h: 1, screenW: 1.25, gap: 0 },   // the screen only, 160 × 128
@@ -233,7 +234,7 @@ const SCOPE_GEO = {
   aspect: [1055, 1000],
   quad: [[0.08542, 0.44522], [0.63622, 0.44522], [0.63072, 0.88915], [0.10216, 0.88915]],
   leds: [[0.73874, 0.50127], [0.82716, 0.50127], [0.91558, 0.50127]],
-  knob: { src: 'assets/projects/modlab-scope-knob.webp?v=20261210a', box: [0.74713, 0.56883, 0.15928, 0.1645], n: 72, cols: 12, rows: 6 },
+  knob: { src: 'assets/projects/modlab-scope-knob.webp?v=20261210b', box: [0.74713, 0.56883, 0.15928, 0.1645], n: 72, f0: 10, f1: 54, cols: 8, rows: 6 },
   plane: { w: 724, h: 586, screenW: 724, gap: 0 },
 };
 const SCOPE = (p) => `
@@ -247,7 +248,7 @@ const SCOPE = (p) => `
     </div>`;
 // show the knob sprite frame for a position 0..1
 const setSpriteKnob = (el, K, p) => {
-  const f = Math.round(Math.min(1, Math.max(0, p)) * (K.n - 1)), c = f % K.cols, r = Math.floor(f / K.cols);
+  const f = Math.min(K.f1, Math.max(K.f0, Math.round(Math.min(1, Math.max(0, p)) * (K.n - 1)))) - K.f0, c = f % K.cols, r = Math.floor(f / K.cols);
   el.style.backgroundPosition = `${(c / (K.cols - 1)) * 100}% ${(r / (K.rows - 1)) * 100}%`;
 };
 // play a device's video while it is on screen and run fn(t) on every frame

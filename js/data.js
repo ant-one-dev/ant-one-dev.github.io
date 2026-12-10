@@ -82,7 +82,6 @@ export const featured = [
     subtitle: L('Laboratoire interactif de communications numériques sous MATLAB', 'Interactive digital communications lab in MATLAB'),
     year: '2026',
     visual: 'comms',
-    gif: 'assets/projects/modulationlab.gif?v=20261026b', // La Joconde reçue avec 5 modulations x 4 codages quand le bruit augmente
     video: 'assets/projects/modulationlab.mp4?v=20261210', // la meme demo, jouee sur l'ecran de l'analyseur
     poster: 'assets/projects/modulationlab-poster.webp?v=20261210',
     cats: ['embedded', 'software'],
@@ -113,7 +112,7 @@ export const featured = [
     year: '2026',
     visual: 'video',
     video: 'assets/projects/octomap-scan.mp4',
-    poster: 'assets/projects/octomap-scan.jpg',
+    poster: 'assets/projects/octomap-scan.webp',
     cats: ['embedded', 'software'],
     summary: L(
       'Un drone équipé d’un LiDAR 3D survole un musée de quatre niveaux simulé sous Gazebo et construit une carte 3D probabiliste en temps réel avec ROS 2. J’ai réécrit en Python le cœur d’OctoMap (log-odds, lancer de rayons, clamping, élagage de l’octree, format .bt), puis vérifié les cartes exportées avec la bibliothèque officielle.',
@@ -164,7 +163,6 @@ export const featured = [
     subtitle: L('Processeur d’effets audio Bluetooth temps réel sur ESP32', 'Real-time Bluetooth audio effects processor on ESP32'),
     year: '2026',
     visual: 'audio',
-    gif: 'assets/projects/esp32-audiofx.gif?v=20261017', // vraie interface, generee par le code du firmware
     video: 'assets/projects/esp32-audiofx.mp4?v=20261210', // la meme demo, jouee sur l'ecran de la pedale
     poster: 'assets/projects/esp32-audiofx-poster.webp?v=20261210',
     cats: ['embedded', 'audio'],
