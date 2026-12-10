@@ -50,6 +50,33 @@ export const featured = [
     repo: 'https://github.com/Sowker/Vigibot',
   },
   {
+    id: 'source-search',
+    title: L('Robot de recherche de source de pollution', 'Pollution Source-Seeking Robot'),
+    subtitle: L('Retrouver la source d’un polluant avec un seul capteur', 'Finding the source of a pollutant with a single sensor'),
+    year: '2026',
+    visual: 'source',
+    cats: ['embedded', 'ai'],
+    summary: L(
+      'Un robot mobile ne mesure la pollution qu’à l’endroit où il se trouve, sur une carte de 50 m × 50 m qui contient jusqu’à trois sources. Il doit retrouver la source principale en roulant le moins possible (mission 1), puis donner la forme du nuage (mission 2). J’ai construit l’algorithme étape par étape au fil des trois difficultés, puis je l’ai testé sur 75 000 scénarios aléatoires et comparé à des méthodes plus simples.',
+      'A mobile robot can only measure pollution where it stands, on a 50 m × 50 m map with up to three sources. It must find the main source while driving as little as possible (mission 1), then give the shape of the cloud (mission 2). I built the algorithm step by step across the three difficulty levels, then tested it on 75,000 random scenarios and compared it with simpler methods.',
+    ),
+    bullets: L([
+      ['Montée de gradient', 'Après une petite manœuvre en L, un plan ajusté par moindres carrés sur les 20 dernières mesures donne la pente. Le robot la suit en zigzaguant pour garder des mesures non alignées, et ralentit près du sommet.'],
+      ['Sommet par modèle quadratique', 'Un modèle de degré 2 ajusté autour du point d’arrêt donne la position exacte du sommet : erreur médiane de 10 cm, contre 46 cm avec la montée seule.'],
+      ['Spirale anti-piège', 'Le robot tourne en spirale autour du premier sommet et compare chaque mesure au modèle des sources connues. Un écart trop grand signale une autre source : il relance une montée, puis revient au meilleur sommet.'],
+      ['Résultats', 'Sur 25 000 scénarios par difficulté, la source principale est trouvée à moins de 1 m dans 100 %, 99,3 % et 98,0 % des cas, contre 54,5 % avec la montée seule en difficulté 3, pour 188 à 284 m parcourus.'],
+      ['Forme du nuage', 'Chaque sommet donne une ellipse par niveau de pollution, et le nuage est leur union. IoU médiane de 1,00 au niveau 250, moyenne de 0,95 en difficulté 3.'],
+    ], [
+      ['Gradient ascent', 'After a short L-shaped manoeuvre, a least-squares plane fitted on the last 20 measurements gives the slope. The robot follows it in a zigzag to keep its measurements non-aligned, and slows down near the peak.'],
+      ['Peak from a quadratic model', 'A degree-2 model fitted around the stopping point gives the exact peak position: 10 cm median error, against 46 cm with the ascent alone.'],
+      ['Anti-trap spiral', 'The robot spirals around the first peak and compares each measurement with the model of the known sources. A large gap reveals another source: it starts a new ascent, then goes back to the best peak.'],
+      ['Results', 'Over 25,000 scenarios per level, the main source is found within 1 m in 100%, 99.3% and 98.0% of cases, against 54.5% with the ascent alone at level 3, for 188 to 284 m driven.'],
+      ['Cloud shape', 'Each peak gives one ellipse per pollution level, and the cloud is their union. Median IoU of 1.00 at level 250, mean of 0.95 at level 3.'],
+    ]),
+    tags: ['Python', 'NumPy', 'SciPy', 'Least squares', 'Gradient ascent', 'P controller', 'Monte Carlo', 'Matplotlib'],
+    repo: null, // private repo: ant-one-dev/projet-robotique-recherche-source
+  },
+  {
     id: 'octomap',
     title: 'OctoMap Drone Explorer',
     subtitle: L('Drone LiDAR qui cartographie un musée en 3D, en temps réel', 'A LiDAR drone mapping a museum in 3D, in real time'),
@@ -100,33 +127,6 @@ export const featured = [
     ]),
     tags: ['VHDL', 'FPGA', 'Arty A7 (Artix-7)', 'Vivado', 'FSM', 'ALU', 'PMOD', 'Transistor driver'],
     repo: null, // TODO: push the VHDL sources to VHDL2_project and link it here
-  },
-  {
-    id: 'source-search',
-    title: L('Robot de recherche de source de pollution', 'Pollution Source-Seeking Robot'),
-    subtitle: L('Retrouver la source d’un polluant avec un seul capteur', 'Finding the source of a pollutant with a single sensor'),
-    year: '2026',
-    visual: 'source',
-    cats: ['embedded', 'ai'],
-    summary: L(
-      'Un robot mobile ne mesure la pollution qu’à l’endroit où il se trouve, sur une carte de 50 m × 50 m qui contient jusqu’à trois sources. Il doit retrouver la source principale en roulant le moins possible (mission 1), puis donner la forme du nuage (mission 2). J’ai construit l’algorithme étape par étape au fil des trois difficultés, puis je l’ai testé sur 75 000 scénarios aléatoires et comparé à des méthodes plus simples.',
-      'A mobile robot can only measure pollution where it stands, on a 50 m × 50 m map with up to three sources. It must find the main source while driving as little as possible (mission 1), then give the shape of the cloud (mission 2). I built the algorithm step by step across the three difficulty levels, then tested it on 75,000 random scenarios and compared it with simpler methods.',
-    ),
-    bullets: L([
-      ['Montée de gradient', 'Après une petite manœuvre en L, un plan ajusté par moindres carrés sur les 20 dernières mesures donne la pente. Le robot la suit en zigzaguant pour garder des mesures non alignées, et ralentit près du sommet.'],
-      ['Sommet par modèle quadratique', 'Un modèle de degré 2 ajusté autour du point d’arrêt donne la position exacte du sommet : erreur médiane de 10 cm, contre 46 cm avec la montée seule.'],
-      ['Spirale anti-piège', 'Le robot tourne en spirale autour du premier sommet et compare chaque mesure au modèle des sources connues. Un écart trop grand signale une autre source : il relance une montée, puis revient au meilleur sommet.'],
-      ['Résultats', 'Sur 25 000 scénarios par difficulté, la source principale est trouvée à moins de 1 m dans 100 %, 99,3 % et 98,0 % des cas, contre 54,5 % avec la montée seule en difficulté 3, pour 188 à 284 m parcourus.'],
-      ['Forme du nuage', 'Chaque sommet donne une ellipse par niveau de pollution, et le nuage est leur union. IoU médiane de 1,00 au niveau 250, moyenne de 0,95 en difficulté 3.'],
-    ], [
-      ['Gradient ascent', 'After a short L-shaped manoeuvre, a least-squares plane fitted on the last 20 measurements gives the slope. The robot follows it in a zigzag to keep its measurements non-aligned, and slows down near the peak.'],
-      ['Peak from a quadratic model', 'A degree-2 model fitted around the stopping point gives the exact peak position: 10 cm median error, against 46 cm with the ascent alone.'],
-      ['Anti-trap spiral', 'The robot spirals around the first peak and compares each measurement with the model of the known sources. A large gap reveals another source: it starts a new ascent, then goes back to the best peak.'],
-      ['Results', 'Over 25,000 scenarios per level, the main source is found within 1 m in 100%, 99.3% and 98.0% of cases, against 54.5% with the ascent alone at level 3, for 188 to 284 m driven.'],
-      ['Cloud shape', 'Each peak gives one ellipse per pollution level, and the cloud is their union. Median IoU of 1.00 at level 250, mean of 0.95 at level 3.'],
-    ]),
-    tags: ['Python', 'NumPy', 'SciPy', 'Least squares', 'Gradient ascent', 'P controller', 'Monte Carlo', 'Matplotlib'],
-    repo: null, // private repo: ant-one-dev/projet-robotique-recherche-source
   },
   {
     id: 'esp32-audiofx',

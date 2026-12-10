@@ -440,6 +440,11 @@ const SRC_MODE_COL = ['#8b7bff', '#3ee6ff', '#ffd166', '#ff5c8a', '#4ade80'];
 const SRC_LEVEL_COL = { 200: '#3ee6ff', 250: '#8b7bff', 300: '#ff5c8a' };
 const SRC_SPEED = 14;          // simulated seconds per real second
 const SRC_REVEAL_R = 4.5;      // radius (m) revealed around each measurement
+const SRC_WORLD = 50;          // half-size (m) of the area rendered around the map
+const SRC_FIELD_RES = 560;     // field texture size (px)
+const SRC_ZOOM = [0.3, 1.6];   // end of mission: zoom out between these times (s)
+const SRC_DRAW0 = 1.9;         // then draw the cloud levels from this time (s)
+const SRC_HOLD = 9;            // time spent on the finished mission (s)
 
 function srcField(sc) {
   // same formula as Potential.value: 310 + log10(Σ w·N(μ, Σ)), floored at -10
@@ -476,35 +481,57 @@ function srcColor(v) {
 
 export function initSource(canvas, onState) {
   let W = 0, H = 0, data = null;
-  let geo = null;                      // { s (px per m), ox, oy }
+  // views: { s (px per m), ox, oy } with screen x = ox + (x + 25)·s, y = oy + (25 - y)·s
+  let base = null, fit = null, geo = null;
   let field = null, fog = null, fogCtx = null;
   let sc = 0, simT = 0, phase = 'play', phaseT = 0, cut = 0, lastHud = -1;
   const ctx = fitCanvas(canvas, (w, h) => { W = w; H = h; layout(); });
   const px = (x) => geo.ox + (x + 25) * geo.s;
   const py = (y) => geo.oy + (25 - y) * geo.s;
+  const TOP = 46, PAD = 14;
+  const B = SRC_WORLD;                 // field and fog cover [-B, B]² (m)
 
   function layout() {
     if (!W || !data) return;
-    const top = 46, pad = 14;
-    const s = Math.min((H - top - pad) / 50, (W - 2 * pad) / 50);
-    geo = { s, ox: Math.max(pad, (W - 50 * s) * 0.18), oy: top + (H - top - pad - 50 * s) / 2 };
+    const s = Math.min((H - TOP - PAD) / 50, (W - 2 * PAD) / 50);
+    base = { s, ox: Math.max(PAD, (W - 50 * s) * 0.18), oy: TOP + (H - TOP - PAD - 50 * s) / 2 };
+    fitView();
     buildField();
     resetFog();
   }
 
-  // the field covers the whole canvas (it is just -10 outside the map)
+  // view that holds the map and the whole estimated cloud
+  function fitView() {
+    let x0 = -25, x1 = 25, y0 = -25, y1 = 25;
+    for (const c of data[sc].contours) for (const path of c.paths) for (const [x, y] of path) {
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    const m = 2, bw = x1 - x0 + 2 * m, bh = y1 - y0 + 2 * m;
+    const side = W > 440 ? 180 : 90;   // right column kept for the legend (and the HUD when there is room)
+    const s = Math.min((H - TOP - PAD) / bh, (W - 2 * PAD - side) / bw);
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const sx = PAD + (W - 2 * PAD - side) / 2, sy = TOP + (H - TOP - PAD) / 2;   // screen centre
+    fit = { s, ox: sx - (cx + 25) * s, oy: sy - (25 - cy) * s };
+  }
+
+  function setView(k) {
+    const e = k * k * (3 - 2 * k);
+    geo = { s: base.s + (fit.s - base.s) * e, ox: base.ox + (fit.ox - base.ox) * e, oy: base.oy + (fit.oy - base.oy) * e };
+  }
+
+  // field rendered once per scenario over [-B, B]² (it is just -10 far from the sources)
   function buildField() {
     const f = srcField(data[sc]);
-    const R = 2, cw = Math.ceil(W / R), ch = Math.ceil(H / R);
+    const N = SRC_FIELD_RES;
     field = document.createElement('canvas');
-    field.width = cw; field.height = ch;
+    field.width = N; field.height = N;
     const fc = field.getContext('2d');
-    const img = fc.createImageData(cw, ch);
-    for (let j = 0; j < ch; j++) {
-      for (let i = 0; i < cw; i++) {
-        const x = (i * R - geo.ox) / geo.s - 25, y = 25 - (j * R - geo.oy) / geo.s;
+    const img = fc.createImageData(N, N);
+    for (let j = 0; j < N; j++) {
+      for (let i = 0; i < N; i++) {
+        const x = -B + ((i + 0.5) / N) * 2 * B, y = B - ((j + 0.5) / N) * 2 * B;
         const c = srcColor(f(x, y));
-        const o = (j * cw + i) * 4;
+        const o = (j * N + i) * 4;
         img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
       }
     }
@@ -512,20 +539,21 @@ export function initSource(canvas, onState) {
   }
 
   function resetFog() {
+    const N = Math.min(1400, Math.ceil(2 * B * base.s));
     fog = document.createElement('canvas');
-    fog.width = Math.ceil(W); fog.height = Math.ceil(H);
+    fog.width = N; fog.height = N;
     fogCtx = fog.getContext('2d');
     fogCtx.fillStyle = 'rgba(6, 9, 15, 0.8)';
-    fogCtx.fillRect(0, 0, fog.width, fog.height);
+    fogCtx.fillRect(0, 0, N, N);
     cut = 0;
     reveal(Math.floor(simT / data[sc].dt));
   }
 
   function reveal(upTo) {
-    const tr = data[sc].traj, r = SRC_REVEAL_R * geo.s;
+    const tr = data[sc].traj, k = fog.width / (2 * B), r = SRC_REVEAL_R * k;
     fogCtx.globalCompositeOperation = 'destination-out';
     for (; cut <= Math.min(upTo, tr.length - 1); cut++) {
-      const x = px(tr[cut][0]), y = py(tr[cut][1]);
+      const x = (tr[cut][0] + B) * k, y = (B - tr[cut][1]) * k;
       const gr = fogCtx.createRadialGradient(x, y, 0, x, y, r);
       gr.addColorStop(0, 'rgba(0,0,0,0.22)');
       gr.addColorStop(0.5, 'rgba(0,0,0,0.12)');
@@ -538,7 +566,7 @@ export function initSource(canvas, onState) {
 
   function nextScenario() {
     sc = (sc + 1) % data.length; simT = 0; phase = 'play'; phaseT = 0;
-    buildField(); resetFog();
+    fitView(); buildField(); resetFog();
   }
 
   const MODES = () => (isFr()
@@ -549,13 +577,16 @@ export function initSource(canvas, onState) {
     const d = data[sc], tr = d.traj, n = tr.length;
     const k = Math.min(n - 1, Math.floor(simT / d.dt));
     const done = phase !== 'play';
-    ctx.clearRect(0, 0, W, H);
+    setView(done ? Math.min(1, Math.max(0, (phaseT - SRC_ZOOM[0]) / (SRC_ZOOM[1] - SRC_ZOOM[0]))) : 0);
+    ctx.fillStyle = '#070b12';
+    ctx.fillRect(0, 0, W, H);
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(field, 0, 0, W, H);
+    const wx = px(-B), wy = py(B), ws = 2 * B * geo.s;
+    ctx.drawImage(field, wx, wy, ws, ws);
 
     // fog, fading away once the mission is over
     const fogA = phase === 'play' ? 1 : Math.max(0, 1 - phaseT / 1.2);
-    if (fogA > 0) { ctx.globalAlpha = fogA; ctx.drawImage(fog, 0, 0, W, H); ctx.globalAlpha = 1; }
+    if (fogA > 0) { ctx.globalAlpha = fogA; ctx.drawImage(fog, wx, wy, ws, ws); ctx.globalAlpha = 1; }
 
     // map frame + grid every 10 m
     ctx.save();
@@ -577,17 +608,28 @@ export function initSource(canvas, onState) {
     if (done) {
       const lv = d.contours;
       lv.forEach((c, i) => {
-        const p = Math.min(1, Math.max(0, (phaseT - 0.6 - i * 0.7) / 0.9));
+        const p = Math.min(1, Math.max(0, (phaseT - SRC_DRAW0 - i * 0.8) / 1.1));
         if (p <= 0) return;
+        const col = SRC_LEVEL_COL[c.level] || '#ffffff';
         ctx.save();
-        ctx.strokeStyle = SRC_LEVEL_COL[c.level] || '#fff';
-        ctx.lineWidth = 2; ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 10;
-        ctx.globalAlpha = p;
+        // fill once the outline is closed
+        const shape = new Path2D();
         for (const path of c.paths) {
-          const m = Math.max(2, Math.ceil(path.length * p));
-          ctx.beginPath();
-          path.slice(0, m).forEach(([x, y], j) => (j ? ctx.lineTo(px(x), py(y)) : ctx.moveTo(px(x), py(y))));
-          ctx.stroke();
+          path.forEach(([x, y], j) => (j ? shape.lineTo(px(x), py(y)) : shape.moveTo(px(x), py(y))));
+          shape.closePath();
+        }
+        const fa = Math.min(1, Math.max(0, (phaseT - SRC_DRAW0 - i * 0.8 - 0.9) / 0.6));
+        if (fa > 0) { ctx.globalAlpha = 0.1 * fa; ctx.fillStyle = col; ctx.fill(shape, 'evenodd'); }
+        ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+        ctx.shadowColor = col; ctx.shadowBlur = 10; ctx.globalAlpha = 1;
+        if (p >= 1) ctx.stroke(shape);
+        else {
+          for (const path of c.paths) {
+            const m = Math.max(2, Math.ceil(path.length * p));
+            ctx.beginPath();
+            path.slice(0, m).forEach(([x, y], j) => (j ? ctx.lineTo(px(x), py(y)) : ctx.moveTo(px(x), py(y))));
+            ctx.stroke();
+          }
         }
         ctx.restore();
       });
@@ -595,9 +637,9 @@ export function initSource(canvas, onState) {
       ctx.save();
       ctx.font = '500 10px "JetBrains Mono", monospace';
       lv.forEach((c, i) => {
-        const a = Math.min(1, Math.max(0, (phaseT - 0.6 - i * 0.7) / 0.5));
+        const a = Math.min(1, Math.max(0, (phaseT - SRC_DRAW0 - i * 0.8) / 0.5));
         ctx.globalAlpha = a;
-        const x = px(25) + 12, y = py(25) + 8 + i * 18;
+        const x = W - PAD - 84, y = TOP + 8 + i * 18;
         ctx.fillStyle = SRC_LEVEL_COL[c.level]; ctx.fillRect(x, y, 14, 3);
         ctx.fillStyle = '#b3bdcc'; ctx.fillText(`${isFr() ? 'nuage' : 'cloud'} ${c.level}`, x + 20, y + 5);
       });
@@ -692,14 +734,14 @@ export function initSource(canvas, onState) {
   fetch(canvas.dataset.src || 'assets/projects/source-search.json').then((r) => r.json()).then((json) => {
     data = json;
     if (reduceMotion) {
-      sc = 0; simT = data[0].traj.length * data[0].dt; phase = 'end'; phaseT = 10;
+      sc = 0; simT = data[0].traj.length * data[0].dt; phase = 'end'; phaseT = SRC_HOLD - 1;
     }
     layout();
     // redraw labels and HUD when the language changes (matters when the animation is paused)
-    new MutationObserver(() => { lastHud = -1; if (geo) draw(performance.now() / 1000); })
+    new MutationObserver(() => { lastHud = -1; if (base) draw(performance.now() / 1000); })
       .observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
     animateWhenVisible(canvas, (dt, t) => {
-      if (!geo) return;
+      if (!base) return;
       if (!reduceMotion) {
         const d = data[sc], end = (d.traj.length - 1) * d.dt;
         if (phase === 'play') {
@@ -708,13 +750,13 @@ export function initSource(canvas, onState) {
           if (simT >= end) { phase = 'end'; phaseT = 0; }
         } else {
           phaseT += dt;
-          if (phaseT > 6.5) nextScenario();
+          if (phaseT > SRC_HOLD) nextScenario();
         }
       }
       draw(t);
       // fade between scenarios
-      if (phase === 'end' && phaseT > 5.9 && !reduceMotion) {
-        ctx.fillStyle = `rgba(6, 9, 15, ${Math.min(1, (phaseT - 5.9) / 0.6)})`;
+      if (phase === 'end' && phaseT > SRC_HOLD - 0.6 && !reduceMotion) {
+        ctx.fillStyle = `rgba(6, 9, 15, ${Math.min(1, (phaseT - SRC_HOLD + 0.6) / 0.6)})`;
         ctx.fillRect(0, 0, W, H);
       }
     });
